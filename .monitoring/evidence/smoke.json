@@ -9,7 +9,7 @@
     "a": {
       "link": "https://github.com/godavid/gitjog/actions/runs/45673182419",
       "mode": "live",
-      "note": "release-production on main (8db3011cc, vendored v1.1.0 copy): Build -> Deploy green, then the separate Smoke job green. The v1.2.1 move (PR #58) changes only workflows and starts no deploy; the next release run is the live smoke on the v1.2.1 copy"
+      "note": "release-production on main (8db3011cc, vendored v1.1.0 copy): Build -> Deploy green, then the separate Smoke job green. The v1.2.1 move (PR #58) changes only workflows and starts no deploy; the next release run is the live smoke on the v1.2.1 copy. The top-level SHA applies only to cells b and f."
     },
     "b": {
       "link": "https://github.com/godavid/gitjog/actions/runs/45884422588",
@@ -34,7 +34,7 @@
     "f": {
       "link": "https://github.com/godavid/gitjog/actions/runs/45884426902",
       "mode": "live",
-      "note": "v1.2.3 smoke-pass against https://gitjog.remenyfarm.hu on d74b9da, VERDICT OK (result passed); GET only; the smoke job holds no secret"
+      "note": "v1.2.3 smoke-pass against https://gitjog.remenyfarm.hu on d74b9da, VERDICT OK (result passed); GET only; the smoke job holds no secret; 0 failures across 26 checks, guard aborted 4, unaborted writes 0"
     }
   }
 }
