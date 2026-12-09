@@ -308,21 +308,24 @@ kiemeltekre szűkítve; ez megszűnt.
   felülírja a 02-t és a 04-et), `06-anon-idokorlat.sql` (csak a Supabase `anon` szerepé),
   `07-neon-szerepek.sql` (a Neon szerepei: a web csak olvasó `gitjog_olvaso` szerepe és a
   `jogtar_szinkron` jogosultságai; a Neonon nincs `anon`, ezért a 05 `grant ... to anon`
-  sorai ott nem futnak). Mind újrafuttatható, de csak SORRENDBEN (01→05): a 02
+  sorai ott nem futnak). A keresőfüggvényeket sorrendben kell alkalmazni (02, 04, 05): a 02
   vagy a 04 önálló újrafuttatása visszahozza a lassú kiemelést, és a webes kereső
   500-zal esik el. Függvényt a 05-ben (vagy egy új, magasabb sorszámú fájlban) módosíts.
   Ezek nem migrációk: a commit önmagában semmit nem változtat a prod DB-n, kézzel kell
   alkalmazni, a tulajdonos (Neonon `neondb_owner`) stringjével (a `NYILT_DB_URL` a
   `jogtar_szinkron` szerepé, annak nincs joga a sémához):
-  `psql "<superuser pooler-string>" -v ON_ERROR_STOP=1 -f <fájl>` (`ON_ERROR_STOP`
-  nélkül a psql hibánál is 0-val lép ki). A 03-hoz `-v szinkron_jelszo="'...'"` is kell —
+  Neonon a közvetlen `neondb_owner` kapcsolati címet használd, a Supabase tartalékon a tulajdonos pooler-címét.
+  `psql "<tulajdonosi kapcsolati cím>" -v ON_ERROR_STOP=1 -f <fájl>` (`ON_ERROR_STOP`
+  nélkül a psql hibánál is 0-val lép ki). A Supabase tartalékon a 03-hoz `-v szinkron_jelszo="'...'"` is kell —
   új jelszóval újrafuttatva a `NYILT_DB_URL` secretet is cserélni kell (lásd Titkok).
 - **Magyar szótövezés:** `to_tsvector('hungarian', …)` — ettől talál a
   „szerződést" a „szerződés" szóra. A generált oszlop csak a KÉTARGUMENTUMOS
   alakot fogadja el (az egyargumentumos nem immutable).
-- **Az index származtatott adat.** Bármikor eldobható és újraépíthető: a 01–05 SQL
-  sorrendben (lásd fent) + Neonon a `07-neon-szerepek.sql` (Supabase tartalékon a
-  `06-anon-idokorlat.sql`, az anon `statement_timeout`, lásd Agent-felület → SQL), majd
+- **Az index származtatott adat.** Bármikor eldobható és újraépíthető: a Neonon futtasd a 01, 02, 04, 05, majd a 07 SQL-fájlt. A 07
+  a 03 helyett állítja be a szerepeket, és az olvasó és a szinkronizáló szerep jelszavát
+  is kéri (a paramétereket lásd a `07-neon-szerepek.sql` elején). A Supabase tartalékon
+  a 01–06 fájlokat futtasd sorrendben. A 06 az `anon` szerep időkorlátját állítja be
+  (lásd Agent-felület → SQL). Ezután mindkét esetben:
   `NYILT_DB_URL=... NYILT_ADAT_REPO_DIR=<az adat-repo-klón abszolút útja> pnpm --filter @gitjog/pipeline kereso-feltoltes`
   (~4332 jogszabály, teljes újraépítés kb. háromnegyed óra Frankfurtba; célzott pótlás:
   `-- --slugok=<slug>,<slug>`). `NYILT_ADAT_REPO_DIR` nélkül a
