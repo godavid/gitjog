@@ -11,5 +11,5 @@
 #                                      # entry covers that finding only; without it the entry covers
 #                                      # the rule in the whole file and the check warns about it.
 # A korábbi `concurrency.queue` bejegyzés megszűnt: a ci-workflows v1.2.0 óta az ellenőrzés a
-# `queue: max`-ot ismert actionlint-eszközhiányként jelzi (figyelmeztetés, soha nem blokkol).
+# `queue: max`-ot ismert actionlint-eszközhiányként jelzi (értesítés, soha nem blokkol).
 allow: []
