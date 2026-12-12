@@ -106,6 +106,31 @@ export async function pushRebase(probak = 3): Promise<boolean> {
 export interface AllapotBejegyzes {
   datum: string;
   verzio: number;
+  /** a módosító törvények megjelölései; hiányzik, ha nem ismert (lásd labjegyzet.ts) */
+  modositok?: string[];
+}
+
+/** az allapotok.json egy tétele: állapot-bejegyzés a commitja SHA-jával */
+export interface IndexBejegyzes extends AllapotBejegyzes {
+  sha: string;
+}
+
+/**
+ * Egy állapot-bejegyzés rögzített kulcssorrendű másolata a meta.json (sha
+ * nélkül) és az allapotok.json (sha-val) listáihoz. Minden újraépítés ezen megy
+ * át, így a `modositok` megmarad, a többi mező (pl. az index sha-ja a
+ * meta.json felé) nem szivárog át. Érték nélkül a kulcs is kimarad: nincs null
+ * és nincs üres tömb.
+ */
+export function allapotTetel(a: AllapotBejegyzes): AllapotBejegyzes;
+export function allapotTetel(a: AllapotBejegyzes, sha: string): IndexBejegyzes;
+export function allapotTetel(a: AllapotBejegyzes, sha?: string): AllapotBejegyzes {
+  return {
+    datum: a.datum,
+    verzio: a.verzio,
+    ...(sha === undefined ? {} : { sha }),
+    ...(a.modositok?.length ? { modositok: a.modositok } : {}),
+  };
 }
 
 export function metaJson(
@@ -140,7 +165,7 @@ export function metaJson(
 export async function indexEpites(jogszabalyok: Jogszabaly[]): Promise<void> {
   const { readFile } = await import("node:fs/promises");
   const lista: { slug: string; documentId: string; megjeloles: string; cim: string; rovidites: string | null }[] = [];
-  const allapotIndex: Record<string, { datum: string; verzio: number; sha: string }[]> = {};
+  const allapotIndex: Record<string, IndexBejegyzes[]> = {};
   for (const js of jogszabalyok) {
     let meta: { cim: string; rovidites: string | null; allapotok: AllapotBejegyzes[] };
     try {
@@ -159,7 +184,7 @@ export async function indexEpites(jogszabalyok: Jogszabaly[]): Promise<void> {
     });
     const shak = await allapotShaTerkep(js.slug);
     const sajat = meta.allapotok
-      .map((a) => ({ datum: a.datum, verzio: a.verzio, sha: shak.get(a.datum) ?? "" }))
+      .map((a) => allapotTetel(a, shak.get(a.datum) ?? ""))
       .filter((a) => a.sha !== "");
     allapotIndex[js.slug] = sajat;
     await fajlIras(`jogszabalyok/${js.slug}/allapotok.json`, JSON.stringify(sajat, null, 2) + "\n");
