@@ -27,22 +27,28 @@ export const ADAT_REPO_URL = `https://github.com/${ADAT_REPO}.git`;
 
 /**
  * A teljes feldolgozandó lista: a kiemelt (kézi) JOGSZABALYOK + a sitemapból
- * generált data-static/torvenyek.json (ha létezik). Kiemelt győz (rövidítés, cím).
+ * generált data-static/torvenyek.json. Kiemelt győz (rövidítés, cím).
  * A generált fájl a torvenylista-generalas.ts kimenete.
  */
-export async function teljesJogszabalyLista(): Promise<Jogszabaly[]> {
+export async function teljesJogszabalyLista(
+  fajl = new URL("../data-static/torvenyek.json", import.meta.url),
+): Promise<Jogszabaly[]> {
   const { readFile } = await import("node:fs/promises");
+  const { torvenyBejegyzes } = await import("./torvenylista-generalas.js");
+  const generalt = JSON.parse(await readFile(fajl, "utf8"));
+  // A 2026. augusztusi teljes betöltés óta legalább ennyi törvényt követünk.
+  if (!Array.isArray(generalt) || generalt.length < 5585) {
+    throw new Error("Hiányos törvénylista: torvenyek.json");
+  }
   const terkep = new Map(JOGSZABALYOK.map((j) => [j.documentId, j]));
-  try {
-    const nyers = await readFile(new URL("../data-static/torvenyek.json", import.meta.url), "utf8");
-    const generalt = JSON.parse(nyers) as { documentId: string; slug: string; megjeloles: string }[];
-    for (const g of generalt) {
-      if (!terkep.has(g.documentId)) {
-        terkep.set(g.documentId, { documentId: g.documentId, slug: g.slug, megjeloles: g.megjeloles, cim: "" });
-      }
+  const latott = new Set<string>();
+  for (const g of generalt) {
+    const t = torvenyBejegyzes(g?.documentId);
+    if (!t || t.slug !== g.slug || t.megjeloles !== g.megjeloles || latott.has(t.documentId)) {
+      throw new Error("Hibás vagy ismétlődő törvény a torvenyek.json fájlban.");
     }
-  } catch {
-    // nincs generált lista — csak a kiemeltek (MVP-mód)
+    latott.add(t.documentId);
+    if (!terkep.has(t.documentId)) terkep.set(t.documentId, { ...t, cim: "" });
   }
   return [...terkep.values()];
 }

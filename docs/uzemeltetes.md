@@ -120,8 +120,46 @@
   - **`index/kihagyottak.json` tisztítása.** A backfill kihagyási listájából a delta
     kiveszi az azóta bekerült jogszabályokat (`kihagyottak.ts`); csak akkor ír, ha
     változott, az index-commit része.
+- `frissesseg.ts` — a napi futás az [NJT sitemapját](https://njt.jog.gov.hu/sitemap.xml)
+  egyesíti az alaplistával és az adat-repóban már látott azonosítókkal. A sitemap
+  nem teljes történeti lista. 2026-12-12-én 50 új törvény szerepelt benne, de
+  1247 régi azonosító hiányzott. A csonka XML-t vagy 4000-nél kevesebb ismert
+  törvényt tartalmazó listát a delta újrakéri. Tartós hibánál tovább ellenőrzi a
+  már ismert törvényeket, és jelzi a hiányt. Az alaplista hibája leállítja a futást.
+  - **Pótlás.** A szétcsúszás-őr 50-es keretéből a már figyelt törvények után
+    megmaradó helyre kerülnek az újonnan felfedezett törvények, a legújabbaktól
+    kezdve. Egy törvény összes esedékes állapota együtt kerül sorra. A maradék
+    a következő futásban újra esedékes, lezárt törvénynél is. Ha egyetlen új
+    törvény önmagában túllépi a keretet, kézi pótlás szükséges (lásd alább).
+  - **Verziólista.** A váratlan üres vagy hibás választ a delta egyszer frissen
+    újrakéri a crawler HTTP-újrapróbálkozásain felül. Csak az ismerten szöveg
+    nélküli törvénynél elfogadott az üres lista vagy az üres objektum. Sikertelen
+    lekérés miatt a réteg nem változik. Már egy tartós hiba is riasztást ad.
+    A 21. sikertelen tételnél a delta mentés előtt leáll.
+  - **Ellenőrzés.** Az adat-repó `index/frissesseg.json` fájlja az indexszel
+    együtt frissül, változatlan joganyagnál is. A `nap` a budapesti ellenőrzési
+    nap, az `esedekes` a lekérdezendő törvények száma. Nézd meg, hogy a várt
+    futási nap szerepel-e benne. A `sitemapRendben` legyen igaz, a `sikertelen`,
+    `potlando`, `anomaliak` és `eltunt` listák legyenek üresek. Ellenkező esetben
+    hiányos a kép. Az Actions naplója és a nyitott riasztás jelzi a problémát.
+    A riasztás címenként egyszer nyílik, a legfrissebb részleteket a JSON adja.
+    A következő futás a felsorolt tételeket ismét ellenőrzi. Ha nincs friss
+    jelentés, ellenőrizd a napi workflow állapotát és utolsó futását.
+  - **Előrejelzés.** Az `elorejelzes` a már látott jövőbeli állapotokat adja
+    documentId szerint. A `datum` a várt hatálynap, a `verzio` az NJT-verzió,
+    az `elsoEszleles` a páros első megfigyelése a folyamatosan követett listán.
+    Hibás lekérésnél a korábbi előrejelzés marad, a törvény a `sikertelen`
+    listán is szerepel. A hatálynapon a friss NJT-válasz dönt. A két kérésből is
+    hiányzó esedékes állapotot az `eltunt` jelzi (`documentId@nap`). A többi
+    érvényes állapot feldolgozása folytatódik. A jövőbeli állapot önmagában
+    nem módosítja a hatályos szöveget, az időállapotindexet vagy a felvételi naplót.
+  - **Utólagos felvétel.** A futás figyelmeztet a korábbi hatálynapú tételekre.
+    A havi naplóban a `felveve` UTC-időpontja mutatja a bekerülést. A hatálynap
+    és a felvétel különbségéből nem következik az NJT-közzététel időpontja.
+    A [#83-as hibajegy](https://github.com/godavid/gitjog/issues/83#issuecomment-7656945415)
+    tartalmazza a novemberi visszaellenőrzés parancsát és forrásait.
 - `enumeralas.ts` — réteges enumerálás: melyik jogszabályt kell MA lekérdezni.
-  Az 5586-os listát végigkérdezni naponta ~51 perc lenne (550 ms rate limit),
+  Az eredeti 5586-os listát végigkérdezni naponta ~51 perc lenne (550 ms rate limit),
   ezért három réteg van (az adat-repo `index/enumeralas.json`-jában):
   `aktiv` (van hatályos vagy jövőbeli állapota) minden nap, `lezart` és
   `nincs-szoveg` heti körforgásban. A körforgás állapotmentes: a documentId
@@ -177,8 +215,9 @@
     delta HEAD-helyreállítása tesz), SOHA ne force-push-sal vagy history-átírással;
     (5) push, `gh workflow enable napi-delta.yml -R godavid/magyar-jog`.
   - `pnpm exec tsx src/torvenylista-generalas.ts <sitemap.xml> data-static/torvenyek.json`
-    — a törvénylista újragenerálása az njt-sitemap letöltött példányából (a
-    `torvenyek.json`-t kézzel ne szerkeszd).
+    — a generátort csak a régi és az új URL-ek egyesített listáján futtasd.
+    A friss sitemap önmagában korábbi törvényeket hagyna ki. A `torvenyek.json`-t
+    kézzel ne szerkeszd. A napi felfedezéshez nem kell újragenerálni.
   - `src/osztaly-leltar.ts` (a kiemeltek aktuális snapshotjainak ismeretlen njt-osztályai)
     és `src/crawl-teszt.ts` (a Ptk./Btk./Mt. múltbeli állapotainak letöltése cache-be) —
     egyszeri felderítő eszközök, hálózatot használnak.
@@ -248,7 +287,9 @@ ez volt a tanulság.)
      30 napnál (`FRISS_NAPOK`) régebben lépett hatályba (sérült/hiányos index). A friss,
      előzménnyel bíró tömeges hatálybalépés (negyedévente; 2026-10-01: ~210 törvény) NEM
      számít. Az `--anomalia-ok` itt nem segít, az őrt ne lazítsd. Teendő: új
-     jogszabályoknál `pnpm backfill -- --folytat`; gyanús indexnél
+     jogszabályoknál ellenőrizd, hogy mind szerepelnek-e az alaplistában, szükség
+     esetén generáld újra az egyesített listából, majd `pnpm backfill -- --folytat`.
+     Gyanús indexnél
      `NYILT_ADAT_REPO_DIR=<klón> pnpm --filter @gitjog/pipeline index-ellenorzes`.
      <!-- INFERRED: verify -->
    - **„N verziólista-kérés hiúsult meg M-ből — njt-kimaradás vagy blokkolás? Nem

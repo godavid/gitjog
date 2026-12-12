@@ -14,7 +14,8 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { JOGSZABALYOK, NJT_BASE, teljesJogszabalyLista, type Jogszabaly } from "./config.js";
+import { NJT_BASE, teljesJogszabalyLista, type Jogszabaly } from "./config.js";
+import { indexLista } from "./torvenylista-generalas.js";
 import {
   getIdoallapotok,
   getTeljesSnapshot,
@@ -230,7 +231,7 @@ while (i < esemenyek.length) {
 }
 
 // ── 4. index-utócommit (a teljes állományra, meta.json-okból — idempotens) ──
-await indexEpites(teljesLista);
+await indexEpites(folytat ? indexLista(teljesLista, ADAT_REPO_DIR) : teljesLista);
 if (kihagyottak.length > 0) {
   let regiek: typeof kihagyottak = [];
   try {
