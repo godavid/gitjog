@@ -35,13 +35,13 @@ export async function generateStaticParams() {
 
 async function honapAdat(ho: string) {
   if (!honapErvenyes(ho)) return null;
-  const [bontas, jogszabalyok, modositoTerkep] = await Promise.all([
-    getHaviBontas(),
-    getJogszabalyok(),
-    getModositoTerkep(),
-  ]);
+  const bontas = await getHaviBontas();
   const nyers = bontas.honapok[ho];
   if (!nyers?.length) return null;
+  const [jogszabalyok, modositoTerkep] = await Promise.all([
+    getJogszabalyok(),
+    getModositoTerkep(ho.slice(0, 4)),
+  ]);
 
   const nevek = new Map(jogszabalyok.map((j) => [j.slug, j]));
   const tetelek: HaviTetel[] = [];

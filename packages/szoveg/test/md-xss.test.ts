@@ -92,6 +92,13 @@ describe("mdRender XSS-invariáns", () => {
     tagInvarians(html);
   });
 
+  it("üres azonosítóból nem készít hivatkozást, a címek sorszámozása megmarad", () => {
+    const { html, jegyzek } = mdRender("## <&>\n## <&>");
+    expect(html).toContain("<h2>&lt;&amp;&gt;</h2>");
+    expect(jegyzek.map((s) => s.id)).toEqual(["-2"]);
+    tagInvarians(html);
+  });
+
   it("minden id és horgony-href csak [a-z0-9-] karaktert tartalmaz", () => {
     const idk = [...html.matchAll(/ id="([^"]*)"/g)].map((m) => m[1]!);
     const hrefek = [...html.matchAll(/ href="#([^"]*)"/g)].map((m) => m[1]!);
@@ -250,6 +257,20 @@ describe("mdRender XSS-invariáns ellenséges feloldóval", () => {
     for (const cel of ELLENSEGES_CELOK) {
       const { html } = mdRender(ELLENSEGES_HIVATKOZAS_MD, { feloldo: mindig(cel) });
       expect(html, JSON.stringify(cel)).toBe(sima);
+      tagInvarians(html);
+    }
+  });
+
+  it("változó értékű lekérőnél is csak az ellenőrzött érték kerül a linkbe", () => {
+    for (const mezo of ["slug", "horgony"]) {
+      let olvasas = 0;
+      const lekero = () => ++olvasas <= (mezo === "slug" ? 3 : 2) ? "jo" : 'x" idegen="y';
+      const cel = mezo === "slug"
+        ? { get slug() { return lekero(); } }
+        : { get horgony() { return lekero(); } };
+      const { html } = mdRender("A 12. § szerint", { feloldo: mindig(cel) });
+      expect(olvasas).toBe(1);
+      expect(linkek(html)).toEqual([[mezo === "slug" ? "/jogszabaly/jo" : "#jo", "12. §"]]);
       tagInvarians(html);
     }
   });

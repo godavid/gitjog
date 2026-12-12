@@ -6,6 +6,7 @@
 // állapothoz mért különbség adja meg.
 
 import * as cheerio from "cheerio";
+import { megjelolesEgyezik, szovegTisztitas } from "./parse.js";
 import { torvenyBejegyzes } from "./torvenylista-generalas.js";
 
 export interface Labjegyzet {
@@ -23,11 +24,26 @@ export interface ModositoSor {
   modositok?: string[];
 }
 
+interface ElozoAllapot {
+  documentId: string;
+  megjeloles: string;
+  datum: string;
+}
+
 const HIVATKOZAS_MINTA = /(?:^|\/)jogszabaly\/(\d+(?:-\d+)+)/;
 
 /** Az alap-HTML lábjegyzetei. A megfogalmazás változó, ezért csak a link számít. */
-export function labjegyzetekKiolvasasa(alapHtml: string): Labjegyzet[] {
+export function labjegyzetekKiolvasasa(alapHtml: string, vart?: ElozoAllapot): Labjegyzet[] {
   const $ = cheerio.load(alapHtml);
+  if (vart) {
+    // Egy hibaoldal üres lábjegyzetlistája minden régi módosítót újnak mutatna.
+    const cim = $(`.jogszabalyMainTitle[id^="sc${vart.documentId}-"]`).first();
+    cim.find("sup").remove();
+    const datum = szovegTisztitas($("div.hataly").first().text()).replace(/\.$/, "").replaceAll(".", "-");
+    if (datum !== vart.datum || !megjelolesEgyezik(vart.megjeloles, szovegTisztitas(cim.text()))) {
+      throw new Error("Az előző időállapot megjelölése vagy hatálynapja hiányzik vagy eltér");
+    }
+  }
   const ki: Labjegyzet[] = [];
   $("div.footnote[id]").each((_, el) => {
     const hivatkozottak: string[] = [];
@@ -74,7 +90,10 @@ export function ujModositok(elozo: Labjegyzet[], mostani: Labjegyzet[], sajatDoc
  * egyik jogszabályhoz sincs érték.
  */
 export function modositoBlokk(sorok: ModositoSor[]): string {
-  const ertekesek = sorok.filter((s) => s.modositok?.length);
+  const ertekesek = sorok.filter(({ modositok }) =>
+    Array.isArray(modositok) && modositok.length > 0 &&
+    modositok.every((m) => typeof m === "string" && !/[\r\n\0]/.test(m)),
+  );
   if (ertekesek.length === 0) return "";
   return `\n\nMódosította:\n${ertekesek.map((s) => `- ${s.nev}: ${s.modositok!.join(", ")}`).join("\n")}`;
 }

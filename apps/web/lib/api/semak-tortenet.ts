@@ -12,7 +12,7 @@ const L = {
     "A § horgonya, pl. „6-272-sz-megbizasi-szerzodes” (a `kereses` vagy a tartalomjegyzék adja). A történet a horgonyt követi: átszámozott vagy új című § más horgonyon folytatódik.",
   paragrafus: LEIRAS.paragrafus,
   elott:
-    "Csak az ennél a napnál (YYYY-MM-DD) korábbi időállapotok: lapozás a régebbi változások felé, a válasz `kovetkezo_elott` mezőjével.",
+    "Csak az ennél a napnál (YYYY-MM-DD) korábbi időállapotok. Lapozáshoz a válasz `kovetkezo_elott` mezőjét add meg. A válasz `paragrafus` mezőjével keress tovább, ha van, különben a `horgony` értékével.",
   limit: `Egy hívásban vizsgált időállapotok száma (alap ${TORTENET_ALAP}, max ${TORTENET_MAX}).`,
 };
 

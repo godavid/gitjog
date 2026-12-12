@@ -53,6 +53,11 @@ describe("szakaszKeres", () => {
   it("hiányzó §-ra undefined", () => {
     expect(szakaszKeres(sz, "99. §")).toBeUndefined();
   });
+  it("a történethez megtartja a bekezdéshatárokat, az indexhez szóközt használ", () => {
+    const md = "#### 18. §\n(1) Első.\n\n(2) Második.";
+    expect(szakaszKeres(szakaszokraBont(md, "\n"), "18. §")?.szoveg).toBe("(1) Első.\n(2) Második.");
+    expect(szakaszKeres(szakaszokraBont(md), "18. §")?.szoveg).toBe("(1) Első. (2) Második.");
+  });
 });
 
 describe("hivatkozasParse — hosszú bemenet", () => {
@@ -113,6 +118,9 @@ describe("hivatkozasokKeres", () => {
     expect(talalatok("a 2006/112/EK irányelv 9. §-a")).toEqual([]);
     expect(talalatok("a polgári perrendtartásról szóló törvény 7. §-a")).toEqual([]);
     expect(talalatok("a tv. 7. §-a")).toEqual([]);
+    expect(talalatok("az 1979. évi 13. tvr. 12. §-a")).toEqual([]);
+    expect(talalatok("a rendeletnek a 7. §-a")).toEqual([]);
+    expect(talalatok("a Vhr. a 7. §-ában")).toEqual([]);
     // hibás római szám: a megjelölés nem értelmezhető, a § mégsem a jelen törvényé
     expect(talalatok("a 2013. évi VVVV. törvény 7. §-a")).toEqual([]);
   });
@@ -180,14 +188,20 @@ describe("hivatkozasokKeres", () => {
       { darab: "6:273. §", rovidites: "Ptk", paragrafus: "6:273. §" },
     ]);
     expect(talalatok("a Korm. rendelet 5., 6. és 7. §-a")).toEqual([]);
+    expect(talalatok("a Vhr. 1., 2., 3., 4., 5., 6., 7., 8., 9. és a 10. §-a")).toEqual([
+      { darab: "10. §", rovidites: "Vhr", paragrafus: "10. §" },
+    ]);
+    expect(talalatok(`a Vhr. ${"10., ".repeat(30)}11. §-a`)).toEqual([]);
     expect(talalatok("a 12–14. §-ban")).toEqual([{ darab: "14. §", paragrafus: "14. §" }]);
   });
 
   it("zárójeles rövidítés után a link csak a §-ra kerül", () => {
     expect(talalatok("a 2013. évi V. törvény (a továbbiakban: Ptk.) 6:1. §-a")).toEqual([
       { darab: "2013. évi V. törvény", documentId: "2013-5-00-00", megjeloles: "2013. évi V. törvény" },
-      { darab: "6:1. §", rovidites: "Ptk", paragrafus: "6:1. §" },
+      { darab: "6:1. §", documentId: "2013-5-00-00", megjeloles: "2013. évi V. törvény", paragrafus: "6:1. §" },
     ]);
+    expect(talalatok("az 1959. évi IV. törvény (a továbbiakban: Ptk.) 12. §-a").at(-1)?.documentId)
+      .toBe("1959-4-00-00");
   });
 
   it("növekvő, átfedésmentes tartományok", () => {

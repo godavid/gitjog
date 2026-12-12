@@ -134,6 +134,9 @@ async function frissessegJelzese(j: Frissesseg, bekerult: FelvetelTetel[]): Prom
  */
 const anomaliak = new Map<string, { datum: string; uzenet: string }>();
 
+// A kiegészítő letöltések együtt se merítsék ki a napi futás kétórás keretét.
+let labjegyzetKeretMs = 5 * 60_000;
+
 /** A mai esemény ténylegesen bekerült-e (commitolódott-e) az adat-repóba. */
 function bekerultEsemeny(e: UjEsemeny): boolean {
   return bekerultAllapot(e.allapot.hatalyba, anomaliak.get(e.js.slug)?.datum);
@@ -167,9 +170,17 @@ async function modositokSzamitasa(
     if (!Number.isSafeInteger(elozo.verzio) || elozo.verzio < 0) {
       throw new Error(`az előző állapot (${elozo.datum}) verziószáma érvénytelen`);
     }
-    const elozoHtml = await getSnapshotHtml(js.documentId, elozo.verzio);
+    if (labjegyzetKeretMs <= 0) throw new Error("Elfogyott a lábjegyzetek letöltési időkerete");
+    const kezdet = Date.now();
+    let elozoHtml: string;
+    try {
+      const jel = AbortSignal.timeout(Math.min(15_000, labjegyzetKeretMs));
+      elozoHtml = await getSnapshotHtml(js.documentId, elozo.verzio, jel);
+    } finally {
+      labjegyzetKeretMs -= Date.now() - kezdet;
+    }
     const lista = ujModositok(
-      labjegyzetekKiolvasasa(elozoHtml),
+      labjegyzetekKiolvasasa(elozoHtml, { documentId: js.documentId, megjeloles: js.megjeloles, datum: elozo.datum }),
       labjegyzetekKiolvasasa(alapHtml),
       js.documentId,
     );
@@ -450,7 +461,9 @@ async function fut(): Promise<void> {
     const szoveg = await git(["show", `${utolso.sha}:jogszabalyok/${js.slug}/szoveg.md`]);
     await fajlIras(`jogszabalyok/${js.slug}/szoveg.md`, szoveg);
     const nev = js.rovidites ?? js.megjeloles;
-    if (await commit(`${nev} — időállapot ${utolso.datum} (HEAD-helyreállítás)`, utolso.datum)) {
+    const blokk = modositoBlokk([{ nev, modositok: utolso.modositok }]);
+    const torzs = blokk ? `\n\nForrás (njt):\n- ${nev}: ${NJT_BASE}/jogszabaly/${js.documentId}.${utolso.verzio}${blokk}` : "";
+    if (await commit(`${nev} — időállapot ${utolso.datum} (HEAD-helyreállítás)${torzs}`, utolso.datum)) {
       console.log(`Commit: ${utolso.datum} — ${nev} (HEAD-helyreállítás)`);
     }
   }

@@ -110,7 +110,7 @@ const handler = createMcpHandler(
           "Egy § minden változása időállapotról időállapotra, legfrissebb elöl: mikor jelent meg, mikor módosult (régi és új szöveggel, soronkénti blokkokkal), mikor került ki a szövegből. " +
           `Egy hívás legfeljebb ${TORTENET_MAX} időállapotot vizsgál (alap ${TORTENET_ALAP}); a régebbi változásokhoz add vissza a válasz \`kovetkezo_elott\` mezőjét \`elott\`-ként. ` +
           "A történet a horgonyt követi: az átszámozott vagy új című § más horgonyon folytatódik. " +
-          "A lépés `modositok` mezője a módosító jogszabályok megjelölése, ha az adat megnevezi őket.",
+          "A lépés `modositok` mezője a teljes törvény adott napi módosítóit sorolja fel, ha ismertek.",
         inputSchema: TORTENET_MCP,
         annotations: OLVASO,
       },

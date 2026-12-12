@@ -82,7 +82,7 @@ const MEGJELOLES_G =
 const PARAGRAFUS_G = new RegExp(String.raw`(?<![\w:\/])(${SZAM})\.?\s{0,2}§`, "gi");
 // „12., 13. és 14. §", „12–14. §": a § előtti felsorolás; a környezet a felsorolás elejénél dől el
 const FELSOROLAS = new RegExp(
-  String.raw`(?:${SZAM}\.?(?:,\s?|\s(?:és|vagy|valamint|illetve)\s|\s?[–-]\s?)){1,8}$`,
+  String.raw`(?<![\d:/])${SZAM}\.?(?:,\s?|\s(?:és|vagy|valamint|illetve)\s|\s?[–-]\s?)(?:az?\s)?$`,
   "i",
 );
 // a § előtt álló rövidítés-jelölt: „Ptk.", „Áfa tv.", „(a továbbiakban: Ptk.)"
@@ -93,7 +93,8 @@ const ROVIDITES_VEG = new RegExp(
 const NEM_ROVIDITES = /^(?:A|Az|E|Ezen|Jelen)$/;
 const E_TORVENY = new RegExp(String.raw`(?<![${BETU}])(?:e|ezen|jelen)\s{1,2}törvény$`, "i");
 // más jogforrásra utaló szó közvetlenül a § előtt (ragozva is): a § nem a jelen törvényé
-const MAS_JOGFORRAS = /törvény|rendelet|határozat|irányelv|^tv\.?$/i;
+const MAS_JOGFORRAS = /törvény|rendelet|határozat|irányelv|^(?:tvr?|vhr)\.?$/i;
+const ZAROJEL = /\s{1,2}\(a továbbiakban:\s{1,2}[^()]{1,40}\)$/i;
 // két § közti kötés, amelyen át a környezet öröklődik: „§-a és a", „§ (1) bekezdése, ",
 // „§ (1) bekezdés a) pontja és", „§ (1) és (2) bekezdése, valamint", „§–"
 const TAGOLO = String.raw`(?:[–-]|,\s|\s(?:és|vagy)\s)`;
@@ -155,20 +156,30 @@ export function hivatkozasokKeres(szoveg: string): HivatkozasTalalat[] {
   for (const m of szoveg.matchAll(PARAGRAFUS_G)) {
     const k = m.index;
     const veg = k + m[0].length;
-    const ablak = szoveg.slice(Math.max(0, k - ABLAK), k);
-    const felsorolas = FELSOROLAS.exec(ablak);
-    const p = felsorolas ? k - felsorolas[0].length : k; // a környezet itt dől el
+    // Visszafelé, egyesével: a hosszú felsorolás közepén nem kezdődhet saját §.
+    let p = k;
+    while (k - p < ABLAK) {
+      const tag = FELSOROLAS.exec(szoveg.slice(Math.max(0, p - 32), p));
+      if (!tag) break;
+      p -= tag[0].length;
+    }
     const elotte = szoveg.slice(Math.max(0, p - ABLAK), p).trimEnd();
+    // A névelő csak akkor ugorható át, ha nem írásjel után áll: a „törvény, a 3. §"
+    // új felsorolási tag, a § ott nem az előző jogforrásé.
+    const neveloNelkul = elotte.replace(/(?<![,;:\s])\s{1,2}az?$/, "");
     const elotteVeg = elotte.length === 0 ? p : Math.max(0, p - ABLAK) + elotte.length;
 
     let kornyezet: Kornyezet;
     let kezdet = k;
-    const megjelolesIdx = elotteVeg < p ? megjelolesVeg.get(elotteVeg) : undefined;
+    const zarojel = ZAROJEL.exec(elotte);
+    const megjelolesIdx = elotteVeg < p ? megjelolesVeg.get(elotteVeg - (zarojel?.[0].length ?? 0)) : undefined;
     const rovidites = ROVIDITES_VEG.exec(elotte);
-    if (megjelolesIdx !== undefined) {
+    if (k - p >= ABLAK) {
+      kornyezet = null;
+    } else if (megjelolesIdx !== undefined) {
       const megjeloles = megjelolesek[megjelolesIdx]!;
       kornyezet = megjeloles.hivatkozas;
-      if (p === k) {
+      if (p === k && !zarojel) {
         kezdet = megjeloles.kezdet;
         beolvadt.add(megjelolesIdx);
       }
@@ -183,9 +194,12 @@ export function hivatkozasokKeres(szoveg: string): HivatkozasTalalat[] {
       LANC.test(szoveg.slice(elozo.veg, p))
     ) {
       kornyezet = elozo.kornyezet;
-    } else if (E_TORVENY.test(elotte)) {
+    } else if (E_TORVENY.test(neveloNelkul)) {
       kornyezet = {};
-    } else if (MAS_JOGFORRAS.test(/\S{1,40}$/.exec(elotte)?.[0] ?? "")) {
+    } else if (
+      MAS_JOGFORRAS.test(/\S{1,40}$/.exec(neveloNelkul)?.[0] ?? "") ||
+      (neveloNelkul !== elotte && neveloNelkul.endsWith(".") && ROVIDITES_VEG.test(neveloNelkul))
+    ) {
       kornyezet = null;
     } else if (
       elozo &&

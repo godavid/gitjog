@@ -86,6 +86,7 @@ Hat művelet, REST-en és MCP-toolként ugyanúgy (a REST-útvonalban kötőjel,
   ${pelda.diff}
 - szakasz-tortenet — egy § minden változása időállapotról időállapotra, legfrissebb elöl, régi/új szöveggel; slug és horgony vagy paragrafus kell.
   Egy hívás korlátos számú időállapotot vizsgál: a régebbiekhez a válasz kovetkezo_elott mezőjét add elott-ként.
+  Ha a válaszban van paragrafus, azzal lapozz tovább, különben a visszaadott horgony értékével.
   ${pelda["szakasz-tortenet"]}
 - hatalybalepes — a kihirdetett, de még nem hatályos időállapotok naptára (since/until/slugs szűrővel). Előrejelzés: a dátum
   ideiglenes, a 3000. évi dátum helykitöltő (a hatálybalépés napja még nincs meghatározva); a tétel a valtozasok-ban csak a hatálybalépés után jelenik meg.
@@ -93,7 +94,7 @@ Hat művelet, REST-en és MCP-toolként ugyanúgy (a REST-útvonalban kötőjel,
 
 A valtozasok tételei, a diff válasza, a szakasz időállapot-listája és a szakasz-tortenet lépései a modositok mezőben
 megnevezik a változást okozó jogszabályokat („2025. évi CXVII. törvény”), ha az adat tartalmazza: a mező csak az
-újonnan felvett időállapotoknál van kitöltve, máshol null vagy hiányzik.
+újonnan felvett időállapotoknál van kitöltve, máshol null vagy hiányzik. A lista a teljes törvényre vonatkozik.
 
 ### Változásfigyelés (recept ütemezett agentnek)
 

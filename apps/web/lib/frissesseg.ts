@@ -26,7 +26,7 @@ function varhato(x: unknown): Varhato | null {
   if (!targy(x)) return null;
   const { datum, verzio, elsoEszleles } = x;
   if (typeof datum !== "string" || !ervenyesDatum(datum)) return null;
-  if (typeof verzio !== "number" || !Number.isSafeInteger(verzio) || verzio < 1) return null;
+  if (typeof verzio !== "number" || !Number.isSafeInteger(verzio) || verzio < 0) return null;
   if (typeof elsoEszleles !== "string" || !ervenyesDatum(elsoEszleles)) return null;
   return { datum, verzio, elsoEszleles };
 }

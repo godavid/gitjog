@@ -122,9 +122,11 @@
     változott, az index-commit része.
 - `labjegyzet.ts` — a módosító jogszabályok rögzítése (2026-12). A delta minden újonnan
   felvett időállapotnál (`modositokSzamitasa()`, a terjedelem-őr után) a dátum szerint
-  megelőző állapot njt-alapoldalát is letölti (`getSnapshotHtml`: **új időállapotonként
-  egy további njt-kérés**), és a két oldal lábjegyzeteinek különbségéből kiolvassa az
-  újonnan megjelent módosító törvények megjelölését.
+  megelőző állapot njt-alapoldalát is beolvassa. A `getSnapshotHtml` a lemezen nem
+  talált előzményre egy kérést indít, legfeljebb 15 másodperces határidővel. Az
+  előzmények letöltésére futásonként összesen öt perc jut. A delta ellenőrzi az előzmény
+  azonosítóját, megjelölését és hatálynapját, majd a két oldal lábjegyzeteinek
+  különbségéből kiolvassa az újonnan megjelent módosító törvények megjelölését.
   - **Hol jelenik meg.** Az időállapot-bejegyzés opcionális `modositok: string[]` kulcsa
     a `meta.json`-ban, a jogszabály `allapotok.json`-jában és az `index/allapotok.json`-ban;
     a commit-üzenetben a `Forrás (njt):` rész után `Módosította:` blokk, jogszabályonként
@@ -138,13 +140,12 @@
     átviszi; az index `sha`-ja továbbra sem kerül a `meta.json`-ba
     (`packages/pipeline/test/commit.test.ts`).
   - **Nincs visszatöltés.** A korábban felvett időállapotoknak nincs `modositok`
-    értéke, és backfill sem állítja elő. Ismert hiány: a `backfill.ts` a `meta.json`
-    állapotlistáját `{datum, verzio}` alakban építi újra, ezért egy backfill-futás
-    (`--folytat` is) a már `modositok`-os jogszabálynál törli az értéket a
-    `meta.json`-ból, a következő `indexEpites()` pedig az indexfájlokból is. Amíg a
-    `backfill.ts` nem megy át az `allapotTetel()`-en, ilyen jogszabályra ne futtass
-    backfillt. Ha a mező egyszer minden (~27 000) időállapotra kitöltődne, a web
-    `getModositoTerkep()` cache-bejegyzése megközelítené a Next 2 MB-os limitjét.
+    értéke, és a backfill sem állítja elő. A `--folytat` kihagyja a már indexelt
+    jogszabályokat. Ha egy részben felvett törvény még hiányzik az indexből, de a
+    `meta.json` már tartalmaz módosítókat, előbb állítsd helyre az indexet. A backfill
+    új időállapot írásakor az ilyen törvény korábbi listáját is `{datum, verzio}`
+    alakban építi újra. A web a módosítók térképét évenként külön tárolja, az RSS
+    közvetlenül az utolsó 50 változásból olvassa a módosítókat.
 - `frissesseg.ts` — a napi futás az [NJT sitemapját](https://njt.jog.gov.hu/sitemap.xml)
   egyesíti az alaplistával és az adat-repóban már látott azonosítókkal. A sitemap
   nem teljes történeti lista. 2026-12-12-én 50 új törvény szerepelt benne, de
@@ -604,7 +605,12 @@ művelet, kulcs nélkül, ugyanabban a Next appban (az első négy 2026-09-16 ó
   mezőben, a `szakasz` időállapot-listája és a `szakasz-tortenet` lépései opcionális
   `modositok` mezőben adják a változást okozó jogszabályok megjelölését. A forrás az
   időállapot-bejegyzés `modositok` kulcsa (lásd A pipeline → `labjegyzet.ts`); a kulcs
-  nélküli (korábban felvett) időállapotnál `null` vagy hiányzik.
+  nélküli (korábban felvett) időállapotnál `null` vagy hiányzik. A lista a teljes
+  törvényre vonatkozik, az egyes §-okhoz nem rendeli hozzá a módosító törvényeket.
+- **A § történetének lapozása.** A `kovetkezo_elott` mellett a visszaadott `horgony`
+  azonosítja a szakaszt. Ha a § külön címsor nélkül áll, a `paragrafus` mezőt kell
+  használni helyette, mert egy alcím alatt több § is lehet. Üres lapon is lehet
+  folytatás, ha a § korábban kikerült a szövegből, majd ismét megjelent.
 - **Sémák:** a `hatalybalepes` sémái a `lib/api/semak.ts` jegyzékében is szerepelnek
   (`MCP`, `REST`, `LEIRAS.hatalybalepes`), a definíció a `semak-hatalybalepes.ts`-ben él. A
   `szakasz_tortenet` sémáit az MCP- és az OpenAPI-route közvetlenül a
@@ -671,8 +677,8 @@ művelet, kulcs nélkül, ugyanabban a Next appban (az első négy 2026-09-16 ó
   1 nap, mai vagy jövőbeli `datum`-mal 15 perc, `datum` nélkül 1 óra
   (`apps/web/lib/api/cache-ido.ts`); `szakasz-tortenet` 1 óra, `hatalybalepes` 1 óra (a
   route-fájljukban rögzítve). A `szakasz-tortenet` a §-kivágásokat SHA szerint,
-  lejárat nélkül tartja az adat-cache-ben (a forrásszöveg nem férne bele a 2 MB-os
-  limitbe, a kivágott § igen). A `/hatalybalepes` oldal, a `/hatalybalepes.xml` és a
+  lejárat nélkül tartja az adat-cache-ben. Az 512 KiB-nál nagyobb kivágásokat
+  gyorsítótárazás nélkül adja vissza. A `/hatalybalepes` oldal, a `/hatalybalepes.xml` és a
   `/jogszabaly/<slug>/szakasz…` oldalak 6 órás `revalidate`-tel futnak. Ha a webhook elromlik, a 6 órás revalidate
   továbbra is frissít.
 - **Deploy-változás:** a `workspace:*` függőség miatt a Vercel-projekt root directory-ja

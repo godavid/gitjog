@@ -18,7 +18,7 @@ const REVALIDATE = 21_600; // 6 óra
  * SZERKEZETE változik (más mezők, más URL-halmaz), a régi eredmény a revalidate
  * ablak végéig kiszolgálódik — a friss kód ellenére. Ilyenkor ezt kell léptetni.
  */
-export const CACHE_VERZIO = "6";
+export const CACHE_VERZIO = "7";
 /** on-demand revalidate címke: az adat-repo push-webhookja (/api/revalidate) ezt dobja */
 export const ADAT_TAG = "adat-repo";
 
@@ -120,6 +120,7 @@ export async function getAllapotok(): Promise<Record<string, Allapot[]>> {
 export interface ValtozasTetel {
   tetel: JogszabalyTetel;
   datum: string;
+  modositok?: string[];
   /** az előző időállapot dátuma; `null`, ha ez a jogszabály hatálybalépése */
   elozoDatum: string | null;
 }
@@ -142,6 +143,7 @@ export async function legutobbiValtozasokFrissen(limit: number): Promise<Valtoza
       sorok.push({
         tetel,
         datum: sajat[i]!.datum,
+        modositok: sajat[i]!.modositok,
         elozoDatum: i > 0 ? sajat[i - 1]!.datum : null,
       });
     }
@@ -194,16 +196,16 @@ export const getHaviBontas = unstable_cache(
 
 /**
  * A módosító jogszabályok térképe: „slug@datum" → megjelölések, csak azokra az
- * időállapotokra, amelyeknél az adat-repo megnevezi a módosítót. Külön bejegyzés,
- * hogy a `HaviBontas` (~0,9 MB) ne nőjön vele a 2 MB-os korlát felé.
+ * időállapotokra, amelyeknél az adat-repo megnevezi a módosítót. Évenként külön
+ * bejegyzés, hogy a történet bővülésével se érjük el a 2 MB-os korlátot.
  */
 export const getModositoTerkep = unstable_cache(
-  async (): Promise<Record<string, string[]>> => {
+  async (ev: string): Promise<Record<string, string[]>> => {
     const allapotok = await getAllapotok();
     const terkep: Record<string, string[]> = {};
     for (const [slug, sajat] of Object.entries(allapotok)) {
       for (const a of sajat) {
-        if (a.modositok?.length) terkep[`${slug}@${a.datum}`] = a.modositok;
+        if (a.modositok?.length && a.datum.slice(0, 4) === ev) terkep[`${slug}@${a.datum}`] = a.modositok;
       }
     }
     return terkep;

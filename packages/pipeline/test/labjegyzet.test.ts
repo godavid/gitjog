@@ -37,6 +37,15 @@ describe("labjegyzetekKiolvasasa", () => {
   it("lábjegyzet nélküli HTML-re üres listát ad", () => {
     expect(labjegyzetekKiolvasasa("<html><body><p>szöveg</p></body></html>")).toEqual([]);
   });
+
+  it("az előzmény csak az elvárt törvény és hatálynap oldaláról jöhet", () => {
+    const vart = { documentId: "2099-1-00-00", megjeloles: "2099. évi I. törvény", datum: "2099-01-01" };
+    const oldal = readFileSync(join(import.meta.dirname, "fixtures", "mini-alap.html"), "utf8");
+    expect(labjegyzetekKiolvasasa(oldal, vart)).toEqual([]);
+    expect(() => labjegyzetekKiolvasasa("<p>Hiba</p>", vart)).toThrow();
+    expect(() => labjegyzetekKiolvasasa(oldal, { ...vart, datum: "2099-01-02" })).toThrow();
+    expect(() => labjegyzetekKiolvasasa(oldal, { ...vart, documentId: SAJAT })).toThrow();
+  });
 });
 
 describe("ujModositok", () => {

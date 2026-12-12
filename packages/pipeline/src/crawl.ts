@@ -33,10 +33,12 @@ let utolsoKeres = 0;
 const BACKOFF_MS = [2_000, 8_000, 30_000];
 
 /** Rate-limitelt, retry-oló fetch az njt felé. Csak 200-at fogad el. */
-export async function njtFetch(path: string, form?: Record<string, string>): Promise<string> {
+export async function njtFetch(path: string, form?: Record<string, string>, jel?: AbortSignal): Promise<string> {
   const url = `${NJT_BASE}${path}`;
+  // A saját határidejű, kiegészítő kérésre csak egy próbát szánunk.
+  const szunetek = jel ? [] : BACKOFF_MS;
   let utolsoHiba: unknown;
-  for (let proba = 0; proba <= BACKOFF_MS.length; proba++) {
+  for (let proba = 0; proba <= szunetek.length; proba++) {
     const varakozas = utolsoKeres + RATE_LIMIT_MS - Date.now();
     if (varakozas > 0) await sleep(varakozas);
     utolsoKeres = Date.now();
@@ -49,7 +51,7 @@ export async function njtFetch(path: string, form?: Record<string, string>): Pro
           ...(form ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
         },
         body: form ? new URLSearchParams(form).toString() : undefined,
-        signal: AbortSignal.timeout(120_000),
+        signal: jel ?? AbortSignal.timeout(120_000),
       });
       if (res.status === 200) return await res.text();
       utolsoHiba = new Error(`HTTP ${res.status} — ${url}`);
@@ -59,7 +61,7 @@ export async function njtFetch(path: string, form?: Record<string, string>): Pro
       if (e === utolsoHiba) throw e;
       utolsoHiba = e;
     }
-    if (proba < BACKOFF_MS.length) await sleep(BACKOFF_MS[proba]!);
+    if (proba < szunetek.length) await sleep(szunetek[proba]!);
   }
   throw new Error(`njt-kérés végleg meghiúsult: ${url} — ${String(utolsoHiba)}`);
 }
@@ -176,17 +178,17 @@ export async function getIdoallapotok(
 }
 
 /** Egy időállapot teljes njt-HTML-je (szerver oldali render), lemez-cache-sel. */
-export async function getSnapshotHtml(documentId: string, version: number): Promise<string> {
+export async function getSnapshotHtml(documentId: string, version: number, jel?: AbortSignal): Promise<string> {
   const cacheUt = join(documentId, `${version}.html`);
   const cachelt = await cacheOlvas(cacheUt);
   if (cachelt !== null) return cachelt;
-  const html = await njtFetch(`/jogszabaly/${documentId}.${version}`);
+  const html = await njtFetch(`/jogszabaly/${documentId}.${version}`, undefined, jel);
   if (html.length < 10_000) {
     throw new Error(
       `Gyanúsan rövid snapshot (${html.length} byte): ${documentId}.${version} — nem cache-elem`,
     );
   }
-  await cacheIr(cacheUt, html);
+  if (!jel) await cacheIr(cacheUt, html);
   return html;
 }
 

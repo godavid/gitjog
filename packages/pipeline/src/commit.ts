@@ -5,6 +5,7 @@
 import { execFile } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { ADAT_REPO_URL, NJT_BASE, type Jogszabaly } from "./config.js";
@@ -33,18 +34,21 @@ export function datumEnv(datum?: string): Record<string, string> {
 
 export async function git(
   args: string[],
-  opts: { datum?: string; cwd?: string } = {},
+  opts: { datum?: string; cwd?: string; bemenet?: string } = {},
 ): Promise<string> {
   const env = { ...process.env, ...datumEnv(opts.datum) };
   env.GIT_AUTHOR_NAME = BOT_NEV;
   env.GIT_AUTHOR_EMAIL = BOT_EMAIL;
   env.GIT_COMMITTER_NAME = BOT_NEV;
   env.GIT_COMMITTER_EMAIL = BOT_EMAIL;
-  const { stdout } = await execFileP("git", ["-C", opts.cwd ?? ADAT_REPO_DIR, ...args], {
+  const folyamat = execFileP("git", ["-C", opts.cwd ?? ADAT_REPO_DIR, ...args], {
     env,
     maxBuffer: 64 * 1024 * 1024,
   });
-  return stdout;
+  if (opts.bemenet !== undefined && folyamat.child.stdin) {
+    await Promise.all([folyamat, pipeline([opts.bemenet], folyamat.child.stdin)]);
+  }
+  return (await folyamat).stdout;
 }
 
 export async function repoInit(): Promise<void> {
@@ -68,7 +72,8 @@ export async function commit(uzenet: string, datum?: string): Promise<boolean> {
   await git(["add", "-A"]);
   const allapot = await git(["status", "--porcelain"]);
   if (allapot.trim() === "") return false;
-  await git(["commit", "-q", "-m", uzenet], { datum });
+  // A módosítók listájával az üzenet túllépheti egy parancssori argumentum mérethatárát.
+  await git(["commit", "-q", "-F", "-"], { datum, bemenet: uzenet });
   return true;
 }
 

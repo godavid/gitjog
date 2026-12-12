@@ -47,13 +47,16 @@ const BIZTONSAGOS_AZONOSITO = /^[a-z0-9-]+$/;
 /** A feloldó eredményéből href; csak [a-z0-9-] slug vagy horgony ad linket. */
 function hivatkozasHref(cel: HivatkozasCel | null): string | null {
   if (!cel) return null;
-  if (cel.slug !== undefined) {
-    return typeof cel.slug === "string" && BIZTONSAGOS_AZONOSITO.test(cel.slug)
-      ? `/jogszabaly/${cel.slug}`
+  // Egy olvasás: lekérő esetén is pontosan az ellenőrzött érték kerül a HTML-be.
+  const slug = cel.slug;
+  if (slug !== undefined) {
+    return typeof slug === "string" && BIZTONSAGOS_AZONOSITO.test(slug)
+      ? `/jogszabaly/${slug}`
       : null;
   }
-  return typeof cel.horgony === "string" && BIZTONSAGOS_AZONOSITO.test(cel.horgony)
-    ? `#${cel.horgony}`
+  const horgony = cel.horgony;
+  return typeof horgony === "string" && BIZTONSAGOS_AZONOSITO.test(horgony)
+    ? `#${horgony}`
     : null;
 }
 
@@ -123,6 +126,10 @@ export function mdRender(
         const eddig = hasznaltIdk.get(alap) ?? 0;
         hasznaltIdk.set(alap, eddig + 1);
         const id = eddig === 0 ? alap : `${alap}-${eddig + 1}`;
+        if (!BIZTONSAGOS_AZONOSITO.test(id)) {
+          ki.push(`<h${szint}>${esc(cim)}</h${szint}>`);
+          continue;
+        }
         jegyzek.push({ id, cim, szint: Math.min(szint, 4) as 2 | 3 | 4 });
         ki.push(
           `<h${szint} id="${id}">${esc(cim)}<a class="horgony" href="#${id}" aria-label="Hivatkozás: ${esc(cim)}">¶</a></h${szint}>`,

@@ -67,14 +67,17 @@ function lepesCimke(l: SzakaszTortenetLepes): string {
 function lepesBlokkok(l: SzakaszTortenetLepes): Blokk[] {
   if (l.blokkok) return l.blokkok;
   return l.tipus === "uj"
-    ? [{ tipus: "uj", sorok: [l.uj!] }]
-    : [{ tipus: "torolt", sorok: [l.regi!] }];
+    ? [{ tipus: "uj", sorok: l.uj!.split("\n") }]
+    : [{ tipus: "torolt", sorok: l.regi!.split("\n") }];
 }
 
 export default async function TortenetNezet(p: Props) {
   const { slug, horgony, elott } = p;
   const t = await tortenetBetolt(slug, horgony, elott);
   const nev = t.rovidites ?? t.megjeloles;
+  // A közben beiktatott, majd törölt § horgonyát sem a régebbi ablak
+  // határán, sem a legutolsó szövegben nem biztos, hogy meg lehet találni.
+  const kozbenTorolt = !elott && t.lepesek[0]?.tipus === "torolt" && t.lepesek.at(-1)?.tipus === "uj";
 
   return (
     <main className="lap lap-szukebb">
@@ -84,12 +87,12 @@ export default async function TortenetNezet(p: Props) {
       <p className="alcim-sor">
         {t.megjeloles} {t.cim} · a § változásai időállapotról időállapotra
         {elott ? `, ${datumSzoveg(elott)} előtt` : ""}, a legfrissebb elöl. A történet a horgonyt
-        követi: ha a § számozása vagy címe változott, a korábbi szövege másik horgonyon, a{" "}
-        <Link href={`/jogszabaly/${slug}/szakasz`}>§-jegyzékből</Link> érhető el.
+        követi. Ha a § számozása vagy címe változott, a korábbi szövegét az{" "}
+        <Link href={`/jogszabaly/${slug}/idovonal`}>idővonalon</Link> keresd.
       </p>
       <nav className="eszkozsor" aria-label="A § és a jogszabály nézetei">
         {elott ? <Link href={utvonal({ slug, horgony })}>← Legfrissebb változások</Link> : null}
-        <a href={`/jogszabaly/${slug}#${horgony}`}>Hatályos szöveg</a>
+        <a href={`/jogszabaly/${slug}#${horgony}`}>{t.hatalyos ? "Hatályos szöveg" : "Utolsó ismert szöveg"}</a>
         <Link href={`/jogszabaly/${slug}/idovonal`}>Összes időállapot</Link>
         <a
           href={`/api/v1/szakasz-tortenet?slug=${slug}&horgony=${horgony}${elott ? `&elott=${elott}` : ""}`}
@@ -111,15 +114,14 @@ export default async function TortenetNezet(p: Props) {
                     a teljes jogszabály: mi változott?
                   </Link>
                 ) : null}
-                {l.modositok?.length ? <span>módosította: {l.modositok.join(", ")}</span> : null}
+                {l.modositok?.length ? <span>a törvényt ezen a napon módosította: {l.modositok.join(", ")}</span> : null}
               </span>
               <DiffNezet blokkok={lepesBlokkok(l)} />
             </li>
           ))}
         </ol>
       )}
-      {/* ha az ablak legrégebbi lépése `uj`, a § előtte nem létezett: a régebbi ablak 404 lenne */}
-      {t.kovetkezo_elott && t.lepesek.at(-1)?.tipus !== "uj" ? (
+      {t.kovetkezo_elott && !kozbenTorolt ? (
         <p className={stilus.lapozo}>
           <Link href={utvonal({ slug, horgony, elott: t.kovetkezo_elott })}>
             Korábbi változások ({datumSzoveg(t.kovetkezo_elott)} előtt) →

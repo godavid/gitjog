@@ -104,7 +104,7 @@ export function GET() {
           operationId: "szakasz_tortenet",
           summary: "Egy § története: minden változása időállapotról időállapotra",
           description:
-            "A `horgony` vagy a `paragrafus` kötelező. Egy hívás korlátos számú időállapotot vizsgál; a régebbi változásokhoz a válasz `kovetkezo_elott` értékét add `elott`-ként. 404, ha a § a vizsgált időállapotok egyikében sincs meg.",
+            "A `horgony` vagy a `paragrafus` kötelező. A régebbi változásokhoz a válasz `kovetkezo_elott` értékét add `elott`-ként. A legutolsó szövegben szereplő § korábbi lapja üres is lehet. Ismeretlen § esetén 404 a válasz.",
           parameters: [
             q("slug", T.slug, { type: "string" }, true),
             q("horgony", T.horgony, { type: "string", pattern: "^[a-z0-9-]+$" }),
@@ -278,7 +278,7 @@ export function GET() {
             uj: { type: ["string", "null"] },
             blokkok: { type: "array", items: { type: "object" }, description: "Csak `modosult` lépésnél: sorszintű blokkok." },
             diff_url: { type: ["string", "null"], format: "uri" },
-            modositok,
+            modositok: { ...modositok, description: "A törvény adott napi módosítói. A lista a teljes törvényre vonatkozik." },
           },
         },
         SzakaszTortenetValasz: {
@@ -291,6 +291,7 @@ export function GET() {
             hatalyos: { type: "boolean" },
             url: { type: "string", format: "uri" },
             horgony: { type: "string" },
+            paragrafus: { type: "string", description: "Külön címsor nélküli § száma. Ilyenkor a horgony a befoglaló címre mutat, vagy üres." },
             szakasz_cim: { type: "string" },
             lepesek: { type: "array", items: { $ref: "#/components/schemas/TortenetLepes" } },
             kovetkezo_elott: {

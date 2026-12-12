@@ -412,6 +412,8 @@ Tools / endpoints (all read-only):
 | \`szakasz\` | one § at a given date; without a § it returns the act's metadata, versions and table of contents |
 | \`valtozasok\` | "what changed since I last looked?" — cursor-based: start with an ISO-8601 timestamp in \`felveve_utan\`, then pass the response's \`kovetkezo_felveve_utan\` back **unchanged** (an opaque string, e.g. \`2026-10-06T17:43:08Z_2013-evi-v-torveny-ptk_2026-10-01\`); pages are oldest-first, gap-free and duplicate-free; returns the affected §§ with old/new text |
 | \`diff\` | full §-level comparison of two versions |
+| \`szakasz_tortenet\` (REST \`szakasz-tortenet\`) | changes to a section, newest first. Pass \`kovetkezo_elott\` as \`elott\` with the returned \`paragrafus\` if present, otherwise the returned \`horgony\` |
+| \`hatalybalepes\` | provisional future effective dates from the daily forecast, separate from the ingestion log |
 
 ## Working from a clone (git-native recipes)
 
