@@ -101,7 +101,9 @@ export default async function TortenetNezet(p: Props) {
         </a>
       </nav>
       {t.lepesek.length === 0 ? (
-        <p className="halk">A vizsgált időállapotokban a § szövege nem változott.</p>
+        <p className="halk">
+          A vizsgált időállapotokban a § szövege nem változott, vagy a § nem szerepelt bennük.
+        </p>
       ) : (
         <ol className="idovonal">
           {t.lepesek.map((l) => (

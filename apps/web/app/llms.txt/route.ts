@@ -51,7 +51,7 @@ mindig adj útvonal-szűrőt (\`git log -- jogszabalyok/{slug}/szoveg.md\`).
 
 - [Hatályos szöveg](${OLDAL_URL}/jogszabaly/{slug})
 - [Időállapotok](${OLDAL_URL}/jogszabaly/{slug}/idovonal)
-- [§-ok története](${OLDAL_URL}/jogszabaly/{slug}/szakasz) — a hatályos szöveg horgonyos §-ai; egy § minden változása:
+- [§-ok története](${OLDAL_URL}/jogszabaly/{slug}/szakasz) — az utolsó ismert szöveg horgonyos §-ai; egy § minden változása:
   ${OLDAL_URL}/jogszabaly/{slug}/szakasz/{horgony} (csak ahol a § címsor, különben 404)
 - [Két állapot különbsége](${OLDAL_URL}/jogszabaly/{slug}/diff/{tol}/{ig}) — a dátumok YYYY-MM-DD alakban;
   {tol} és {ig} a jogszabály két létező időállapotának napja, {tol} a korábbi, különben 404
@@ -89,7 +89,8 @@ Hat művelet, REST-en és MCP-toolként ugyanúgy (a REST-útvonalban kötőjel,
   Ha a válaszban van paragrafus, azzal lapozz tovább, különben a visszaadott horgony értékével.
   ${pelda["szakasz-tortenet"]}
 - hatalybalepes — a kihirdetett, de még nem hatályos időállapotok naptára (since/until/slugs szűrővel). Előrejelzés: a dátum
-  ideiglenes, a 3000. évi dátum helykitöltő (a hatálybalépés napja még nincs meghatározva); a tétel a valtozasok-ban csak a hatálybalépés után jelenik meg.
+  ideiglenes. Az njt egyes tételeknél 3000. évi dátumot ad meg; ezt a GitJog még meg nem határozott hatálybalépésnek
+  tekinti (a GitJog értelmezése, nem az njt közlése), a dátum változatlanul jön. A tétel a valtozasok-ban csak a hatálybalépés után jelenik meg.
   ${pelda.hatalybalepes}
 
 A valtozasok tételei, a diff válasza, a szakasz időállapot-listája és a szakasz-tortenet lépései a modositok mezőben

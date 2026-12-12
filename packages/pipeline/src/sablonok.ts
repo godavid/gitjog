@@ -390,7 +390,9 @@ To get the text in force on a given day, pick from \`allapotok.json\` the entry 
   amending acts, sorted by year and number. The state commit repeats it in a \`Módosította:\` block
   after the \`Forrás (njt):\` lines, one \`- <act>: <designation>, …\` line per act. It is derived from the
   njt footnotes that are new against the previous version by date, and only acts of Parliament are
-  listed. The key is **absent when unknown**: versions ingested before this was recorded, the first
+  listed. The list covers the whole act, not single sections. It is computed once, at ingestion: if an
+  earlier version is ingested later, the list of the following version is not recomputed and may also
+  name the acts behind that earlier version. The key is **absent when unknown**: versions ingested before this was recorded, the first
   version of an act, and versions whose new footnotes link no act. Absent does not mean "not
   amended"; then the njt URL in the \`Forrás (njt):\` lines (the version's own njt page) is the trail.
   The text itself (\`szoveg.md\`) never carries the amending act.

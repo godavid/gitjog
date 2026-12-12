@@ -188,7 +188,8 @@ export async function getSnapshotHtml(documentId: string, version: number, jel?:
       `Gyanúsan rövid snapshot (${html.length} byte): ${documentId}.${version} — nem cache-elem`,
     );
   }
-  if (!jel) await cacheIr(cacheUt, html);
+  // A határidős kérés is teljes választ ad vagy hibát dob, ezért ez is cache-elhető.
+  await cacheIr(cacheUt, html);
   return html;
 }
 

@@ -120,7 +120,7 @@ export function GET() {
           operationId: "hatalybalepes",
           summary: "Hatálybalépési naptár: a kihirdetett, de még nem hatályos időállapotok (előrejelzés)",
           description:
-            "A napi ellenőrzés előrejelzése: a dátum ideiglenes, elmozdulhat vagy eltűnhet. A 3000. évi dátum helykitöltő: a hatálybalépés napja még nincs meghatározva. A tételek a hatálybalépés után a `/valtozasok` válaszában jelennek meg.",
+            "A napi ellenőrzés előrejelzése: a dátum ideiglenes, elmozdulhat vagy eltűnhet. Az njt egyes tételeknél 3000. évi dátumot ad meg; ezt a GitJog még meg nem határozott hatálybalépésnek tekinti (a GitJog értelmezése, nem az njt közlése), a dátum változatlanul jön. A tételek a hatálybalépés után a `/valtozasok` válaszában jelennek meg.",
           parameters: [
             q("since", L.hatalybalepes.since, datum),
             q("until", L.hatalybalepes.until, datum),

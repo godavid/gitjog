@@ -83,10 +83,11 @@ export default async function HatalybalepesOldal() {
 
       {napNelkul.length > 0 ? (
         <section className="fo-szekcio">
-          <h2>A hatálybalépés napja még nincs meghatározva</h2>
+          <h2>3000. évi dátummal szereplő időállapotok</h2>
           <p className="szekcio-lab">
-            Ezeknél az időállapotoknál az njt még nem ad meg naptári napot: a hatálybalépés
-            egy később eldőlő feltételtől függ.
+            Ezeknél az időállapotoknál az njt 3000. évi dátumot ad meg hatálybalépési napként. Ezt
+            nem valódi naptári napnak, hanem még meg nem határozott hatálybalépésnek tekintjük. Ez
+            a GitJog értelmezése, nem az njt közlése.
           </p>
           <TetelLista tetelek={napNelkul} />
         </section>

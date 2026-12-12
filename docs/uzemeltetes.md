@@ -609,8 +609,10 @@ művelet, kulcs nélkül, ugyanabban a Next appban (az első négy 2026-09-16 ó
   törvényre vonatkozik, az egyes §-okhoz nem rendeli hozzá a módosító törvényeket.
 - **A § történetének lapozása.** A `kovetkezo_elott` mellett a visszaadott `horgony`
   azonosítja a szakaszt. Ha a § külön címsor nélkül áll, a `paragrafus` mezőt kell
-  használni helyette, mert egy alcím alatt több § is lehet. Üres lapon is lehet
-  folytatás, ha a § korábban kikerült a szövegből, majd ismét megjelent.
+  használni helyette, mert egy alcím alatt több § is lehet. Ha a § a lap időállapotaiban
+  nem szerepel, de a legutolsó szövegben igen, a lap üres, és a `kovetkezo_elott` tovább
+  lapoz (így érhető el a kikerült, majd ismét megjelent § korábbi története). A lapozás
+  ilyenkor az első időállapotig üres lapokat is adhat.
 - **Sémák:** a `hatalybalepes` sémái a `lib/api/semak.ts` jegyzékében is szerepelnek
   (`MCP`, `REST`, `LEIRAS.hatalybalepes`), a definíció a `semak-hatalybalepes.ts`-ben él. A
   `szakasz_tortenet` sémáit az MCP- és az OpenAPI-route közvetlenül a
@@ -626,10 +628,12 @@ művelet, kulcs nélkül, ugyanabban a Next appban (az első négy 2026-09-16 ó
   `elorejelzes` részét olvassa (`apps/web/lib/frissesseg.ts`: 6 órás `revalidate`, az
   `adat-repo` címkével; 404-nél üres naptár, más HTTP-hibánál kivétel; az érvénytelen
   tétel kimarad). Az előrejelzés ideiglenes, ezért soha nem megy át a `valtozasok` naplóján
-  vagy cursorán. A 3000. évi dátumú tételt a web „a hatálybalépés napja még nincs
-  meghatározva” helykitöltőként kezeli: az oldalon külön szakaszban áll, az RSS-ből
-  kimarad, az API változatlanul adja <!-- INFERRED: verify --> (az értelmezés nincs az
-  njt-vel egyeztetve).
+  vagy cursorán. A forrás egyes tételeknél 3000. évi dátumot ad (2026-12-12-én 396
+  előrejelzett tételből 161, 3000-01-01 és 3000-01-04 között). A web ezt még meg nem
+  határozott hatálybalépésnek értelmezi (`hatarozatlan()`, `lib/hatalybalepes.ts`): az
+  oldalon külön szakaszban áll, az RSS-ből kimarad, az API a dátumot változatlanul adja.
+  Az értelmezés nincs az njt-vel egyeztetve, ezért a nyilvános szöveg (oldal, API, MCP,
+  `llms.txt`) a GitJog értelmezéseként mondja ki, nem az njt közléseként.
 
 - **Rétegek:** `packages/szoveg` (megosztott: §-darabolás, horgony, hivatkozás-parser,
   §-diff — a pipeline és a web is innen importál; az `mdRender()` horgony-ütközésfeloldása

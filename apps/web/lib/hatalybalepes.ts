@@ -46,9 +46,11 @@ export interface NaptarNap {
 }
 
 /**
- * Az njt a még meg nem határozott hatálybalépési napot 3000. évi helykitöltő
- * dátummal jelöli (3000-01-01, -02, …). Ez nem naptári nap: a naptárban külön
- * csoportba kerül, dátum nélkül.
+ * A forrás (az njt verziólistája a frissesseg.json-on át) egyes időállapotoknál
+ * 3000. évi dátumot ad (2026-12-12-én 396 előrejelzett tételből 161, 3000-01-01 és
+ * 3000-01-04 között). Ezt a web még meg nem határozott hatálybalépésnek
+ * értelmezi; az értelmezés nincs az njt-vel egyeztetve, ezért a nyilvános szöveg a
+ * GitJog értelmezéseként mondja ki. A naptárban külön csoportba kerül, dátum nélkül.
  */
 export function hatarozatlan(datum: string): boolean {
   return datum >= "3000-01-01";

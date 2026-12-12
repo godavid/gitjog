@@ -28,7 +28,7 @@ function rssDatum(nap: string, most: number): string {
 export async function GET() {
   const most = Date.now();
   const naptar = await hatalybalepesNaptar();
-  // a meghatározatlan napú (njt-helykitöltős) tételnek nincs meghirdethető dátuma
+  // a 3000. évi dátumú tétel nem naptári nap (lásd hatarozatlan()): nincs meghirdethető dátuma
   const tetelek = naptar.tetelek.filter((t) => !hatarozatlan(t.datum)).slice(0, DARAB);
 
   const sorok = tetelek

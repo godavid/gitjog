@@ -123,7 +123,7 @@ const handler = createMcpHandler(
         title: "Hatálybalépési naptár (előrejelzés)",
         description:
           "Mi lép hatályba a következő hetekben? A kihirdetett, de még nem hatályos időállapotok a várt hatálybalépés napja szerint, a napi ellenőrzésből. " +
-          "Előrejelzés: a dátum ideiglenes, elmozdulhat vagy eltűnhet, és a lista csak a naponta ellenőrzött törvényeket fedi. A 3000. évi dátum helykitöltő: a hatálybalépés napja még nincs meghatározva. " +
+          "Előrejelzés: a dátum ideiglenes, elmozdulhat vagy eltűnhet, és a lista csak a naponta ellenőrzött törvényeket fedi. Az njt egyes tételeknél 3000. évi dátumot ad meg; ezt a GitJog még meg nem határozott hatálybalépésnek tekinti (a GitJog értelmezése, nem az njt közlése), a dátum változatlanul jön. " +
           `A szöveg és a változás a hatálybalépés után a \`valtozasok\`-ban jelenik meg. Alap ${HATALYBALEPES_KORLAT.alap}, legfeljebb ${HATALYBALEPES_KORLAT.max} tétel.`,
         inputSchema: MCP.hatalybalepes,
         annotations: OLVASO,

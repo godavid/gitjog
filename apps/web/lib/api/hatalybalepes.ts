@@ -59,8 +59,9 @@ export const HATALYBALEPES_KORLAT = { alap: 50, max: 200 } as const;
 export const ELOREJELZES_MEGJEGYZES =
   "Előrejelzés: a kihirdetett, de még nem hatályos időállapotok a napi ellenőrzés szerint. " +
   "A dátum ideiglenes — elmozdulhat vagy eltűnhet —, és a lista csak a naponta ellenőrzött " +
-  "törvényeket fedi, nem teljes jogalkotási naptár. A 3000. évi dátum az njt helykitöltője: " +
-  "a hatálybalépés napja még nincs meghatározva.";
+  "törvényeket fedi, nem teljes jogalkotási naptár. Az njt egyes időállapotoknál 3000. évi " +
+  "dátumot ad meg; ezt a GitJog még meg nem határozott hatálybalépésnek tekinti. Ez a GitJog " +
+  "értelmezése, nem az njt közlése; a dátum a válaszban változatlanul szerepel.";
 
 const TORVENY_MINTA = /^(\d{4})-(\d{1,4})-00-00$/;
 
