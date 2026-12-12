@@ -94,12 +94,18 @@ const NEM_ROVIDITES = /^(?:A|Az|E|Ezen|Jelen)$/;
 const E_TORVENY = new RegExp(String.raw`(?<![${BETU}])(?:e|ezen|jelen)\s{1,2}törvény$`, "i");
 // más jogforrásra utaló szó közvetlenül a § előtt (ragozva is): a § nem a jelen törvényé
 const MAS_JOGFORRAS = /törvény|rendelet|határozat|irányelv|^tv\.?$/i;
-// két § közti kötés, amelyen át a környezet öröklődik: „§-a és a", „§ (1) bekezdése, ", „§–"
+// két § közti kötés, amelyen át a környezet öröklődik: „§-a és a", „§ (1) bekezdése, ",
+// „§ (1) bekezdés a) pontja és", „§ (1) és (2) bekezdése, valamint", „§–"
+const TAGOLO = String.raw`(?:[–-]|,\s|\s(?:és|vagy)\s)`;
 const LANC = new RegExp(
   String.raw`^(?:-[a-záéíóöőúüű]{1,8})?` +
-    String.raw`(?:\s\(\d{1,3}\)(?:[–-]\(\d{1,3}\))?\s{1,2}bekezdés[a-záéíóöőúüű]{0,8})?` +
-    String.raw`(?:,\s{1,2}|\s(?:és|vagy|valamint|illetve)\s{1,2}|\s?[–-]\s?)(?:az?\s{1,2})?$`,
+    String.raw`(?:\s\(\d{1,3}\)(?:${TAGOLO}\(\d{1,3}\)){0,8}\s{1,2}bekezdés[a-záéíóöőúüű]{0,8})?` +
+    String.raw`(?:\s[a-z]{1,2}\)(?:${TAGOLO}[a-z]{1,2}\)){0,8}\s{1,2}pont[a-záéíóöőúüű]{0,8})?` +
+    String.raw`(?:,\s{1,2}(?:(?:és|vagy|valamint|illetve)\s{1,2})?|\s(?:és|vagy|valamint|illetve)\s{1,2}|\s?[–-]\s?)` +
+    String.raw`(?:az?\s{1,2})?$`,
 );
+// mondathatár két § között: írásjel, szóköz, majd nagybetűs (vagy „(2) Nagybetűs") folytatás
+const MONDATHATAR = new RegExp(String.raw`[.!?;]\s{1,2}(?:\(\d{1,3}\)\s)?[${NAGYBETU}]`);
 
 export interface HivatkozasTalalat {
   /** a találat első karakterének indexe */
@@ -180,6 +186,15 @@ export function hivatkozasokKeres(szoveg: string): HivatkozasTalalat[] {
     } else if (E_TORVENY.test(elotte)) {
       kornyezet = {};
     } else if (MAS_JOGFORRAS.test(/\S{1,40}$/.exec(elotte)?.[0] ?? "")) {
+      kornyezet = null;
+    } else if (
+      elozo &&
+      (elozo.kornyezet === null || elozo.kornyezet.documentId || elozo.kornyezet.rovidites) &&
+      p - elozo.veg >= 0 &&
+      (p - elozo.veg <= LANC_MAX || !MONDATHATAR.test(szoveg.slice(elozo.veg, p)))
+    ) {
+      // Az előző § más jogforrásé volt, és ez a § a közelében vagy ugyanabban a
+      // mondatban áll, de a kötés nem ismerhető fel: nem tudjuk, kié — nincs link.
       kornyezet = null;
     } else {
       kornyezet = {};

@@ -27,7 +27,11 @@ export interface Szakaszjegyzek {
   szint: 2 | 3 | 4;
 }
 
-/** `horgony`: ugyanazon jogszabály §-a; `slug`: másik jogszabály oldala */
+/**
+ * `horgony`: ugyanazon jogszabály §-a; `slug`: másik jogszabály oldala.
+ * Ikerpárja a lib/hivatkozas-feloldas.ts `HivatkozasCel`-je (a md.ts csak a
+ * @gitjog/szoveg-ből importálhat, ezért él itt másolat): a kettőt együtt módosítsd.
+ */
 export interface HivatkozasCel {
   slug?: string;
   horgony?: string;

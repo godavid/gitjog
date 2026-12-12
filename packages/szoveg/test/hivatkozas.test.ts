@@ -142,6 +142,39 @@ describe("hivatkozasokKeres", () => {
     ]);
   });
 
+  it("pontos és több bekezdéses kötésen át is öröklődik a jogforrás", () => {
+    expect(talalatok("a Korm. rendelet 5. § (1) bekezdés b) pontja és 6. §-a")).toEqual([]);
+    expect(talalatok("az Mt. 51. § (1) bekezdés a) pontja és 52. §-a")).toEqual([
+      { darab: "Mt. 51. §", rovidites: "Mt", paragrafus: "51. §" },
+      { darab: "52. §", rovidites: "Mt", paragrafus: "52. §" },
+    ]);
+    const torveny = { documentId: "2012-1-00-00", megjeloles: "2012. évi I. törvény" };
+    expect(talalatok("a 2012. évi I. törvény 51. § (1) és (2) bekezdése, valamint 52. §-a")).toEqual([
+      { darab: "2012. évi I. törvény 51. §", ...torveny, paragrafus: "51. §" },
+      { darab: "52. §", ...torveny, paragrafus: "52. §" },
+    ]);
+  });
+
+  it("fel nem ismert kötésnél a más jogforrás utáni § nem csupasz találat", () => {
+    expect(talalatok("az Mt. 51. §-ában foglaltak szerint a 52. §-a")).toEqual([
+      { darab: "Mt. 51. §", rovidites: "Mt", paragrafus: "51. §" },
+    ]);
+    expect(talalatok("a Korm. rendelet 5. §-ában foglaltak szerint a 6. § és a 7. §")).toEqual([]);
+    // ugyanabban a mondatban távolabb sem
+    const tavol = "a Korm. rendelet 5. §-ában meghatározott feltételek teljesülése esetén a kérelmező a";
+    expect(talalatok(`${tavol} 6. § szerint jár el`)).toEqual([]);
+    // az „e törvény" kifejezett jelzés: csupasz találat marad
+    expect(talalatok("a Korm. rendelet 5. §-ában foglaltak szerint e törvény 6. §-a")).toEqual([
+      { darab: "6. §", paragrafus: "6. §" },
+    ]);
+    // új mondatban, távolabb a § ismét a jelen törvényé
+    expect(
+      talalatok(
+        "A Korm. rendelet 5. §-a irányadó. A kérelmet a hatósághoz kell benyújtani, amely arról a 12. § szerint dönt.",
+      ),
+    ).toEqual([{ darab: "12. §", paragrafus: "12. §" }]);
+  });
+
   it("felsorolásnál a jogforrás a felsorolás elejénél dől el", () => {
     expect(talalatok("a Ptk. 6:272. és 6:273. §-a")).toEqual([
       { darab: "6:273. §", rovidites: "Ptk", paragrafus: "6:273. §" },

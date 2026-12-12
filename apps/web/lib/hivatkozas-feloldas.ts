@@ -23,7 +23,11 @@ export interface FeloldoKornyezet {
   horgonyok: Iterable<string>;
 }
 
-/** `horgony`: ugyanazon jogszabály §-a; `slug`: másik jogszabály (fragment nélkül) */
+/**
+ * `horgony`: ugyanazon jogszabály §-a; `slug`: másik jogszabály (fragment nélkül).
+ * Ikerpárja a lib/md.ts `HivatkozasCel`-je (az csak a @gitjog/szoveg-ből importálhat):
+ * a kettőt együtt módosítsd.
+ */
 export interface HivatkozasCel {
   slug?: string;
   horgony?: string;
@@ -123,13 +127,17 @@ export function hivatkozasFeloldo<T extends FeloldhatoTetel>(
   { slug, horgonyok }: FeloldoKornyezet,
 ): (h: Hivatkozas) => HivatkozasCel | null {
   const keres = jogszabalyKereso(jogszabalyok);
+  const pontosak = new Set<string>(); // a §-előtaggal pontosan egyező horgony nyer
   const elotagok = new Map<string, string>(); // §-előtag → az első ilyen horgony
   for (const horgony of horgonyok) {
+    pontosak.add(horgony);
     const elotag = /^\d+(?:-\d+)?(?:-[a-z])?-sz(?=-|$)/.exec(horgony)?.[0];
     if (elotag && !elotagok.has(elotag)) elotagok.set(elotag, horgony);
   }
   const sajat = (paragrafus: string | undefined): HivatkozasCel | null => {
-    const horgony = paragrafus ? elotagok.get(paragrafusElotag(paragrafus)) : undefined;
+    if (!paragrafus) return null;
+    const elotag = paragrafusElotag(paragrafus);
+    const horgony = pontosak.has(elotag) ? elotag : elotagok.get(elotag);
     return horgony ? { horgony } : null;
   };
   return (h) => {

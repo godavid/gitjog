@@ -46,6 +46,15 @@ test("csupasz §: csak létező horgonyra old fel (pontos vagy <előtag>-… ala
   assert.deepEqual(feloldo({ paragrafus: "6:272. §" }), { horgony: "6-272-sz-megbizasi-szerzodes" });
 });
 
+test("csupasz §: a pontosan egyező horgony megelőzi a korábbi <előtag>-… horgonyt", () => {
+  const f = hivatkozasFeloldo(JOGSZABALYOK, {
+    slug: "2013-evi-v-torveny",
+    horgonyok: ["12-sz-cimes-masodpeldany", "12-sz", "13-sz-cim"],
+  });
+  assert.deepEqual(f({ paragrafus: "12. §" }), { horgony: "12-sz" });
+  assert.deepEqual(f({ paragrafus: "13. §" }), { horgony: "13-sz-cim" });
+});
+
 test("csupasz §: hiányzó horgonyra null, az előtag nem illeszkedik részlegesen", () => {
   assert.equal(feloldo({ paragrafus: "99. §" }), null);
   assert.equal(feloldo({ paragrafus: "1. §" }), null); // a „12-sz” és a „18-sz…” nem „1-sz”
