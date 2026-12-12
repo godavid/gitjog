@@ -282,6 +282,12 @@ ez volt a tanulság.)
      módosító fejezetet tartalmazó törvényeket is átengedi — a 2026. évi XXXIV.
      79 748 → 233 444 → 94 755 kar volt (0 → 718 → 1 „helyébe”), és 2026-09-27-én
      emiatt kellett kézi futás.
+     A „törvénymódosításokról” címvég is módosító törvényt jelöl (2026. évi XXXVII.).
+     A [2026. évi LXI. törvény második időállapotánál](https://njt.jog.gov.hu/jogszabaly/2026-61-00-00.2)
+     a 2–16. lábjegyzet igazolja az 1–11. § és a négy melléklet kiürülését. A
+     47 929 → 1087 karakteres rövidülést csak az ellenőrzött, 2026-10-23-i Markdown
+     pontos SHA-256-egyezésekor fogadja el (`igazoltRovidules`). Minden más szövegre
+     az eredeti őr érvényes.
    - **„Gyanúsan sok (…) régi vagy előzmény nélküli új állapot — config/repo
      szétcsúszás? Nem commitolok.”** (`szetcsuszasGyanu()` a `health.ts`-ben, küszöb:
      `MAX_GYANUS_UJ` = 50 a `delta.ts`-ben): gyanús az az új állapot, amelynek

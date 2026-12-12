@@ -4,6 +4,7 @@ import {
   elozmenySzoveg,
   type Elozmeny,
   helyreallitasKell,
+  igazoltRovidules,
   modositoBlokkValtozas,
   modositoTorveny,
   regebbiAllapot,
@@ -35,6 +36,11 @@ describe("módosító törvények kiürülése", () => {
   it("felismeri a módosító törvény címét", () => {
     expect(modositoTorveny("a környezetvédelemmel összefüggő törvények módosításáról")).toBe(true);
     expect(modositoTorveny("egyes törvények módosításáról ")).toBe(true);
+    expect(modositoTorveny("a közlekedés érdekében szükséges törvénymódosításokról")).toBe(true);
+    expect(modositoTorveny("a törvénymódosításokról szóló jelentésről")).toBe(false);
+  });
+  it("a 2026. évi LXI. törvénynél az egyező azonosító, dátum és hossz sem elég", () => {
+    expect(igazoltRovidules("2026-61-00-00", 2, "2026-10-23", "a".repeat(1087))).toBe(false);
   });
   it("nem téveszti össze az érdemi törvénnyel", () => {
     expect(modositoTorveny("a Büntető Törvénykönyvről")).toBe(false);

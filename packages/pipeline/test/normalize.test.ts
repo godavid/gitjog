@@ -37,6 +37,16 @@ describe("mini fixture (hálózat és cache nélkül)", () => {
     expect(markdownGeneralas(p)).toBe(elvart);
   });
 
+  it("a számozott pontot idézeten belül is listaként őrzi meg", () => {
+    const alapHtml = `
+      <h1 id="sc2099-1-00-00-1" class="jogszabalyMainTitle">2099. évi I. törvény</h1>
+      <div id="sc2099-1-00-00-2" class="pont"><p><span class="jel">1.</span> Első</p></div>
+      <div id="sc2099-1-00-00-3" class="pont idezet"><p><span class="jel">9.</span> Idézett</p></div>`;
+    const p = parsolSnapshot({ alapHtml, blokkHtml: "" }, "2099-1-00-00");
+    expect(p.ismeretlenOsztalyok).toEqual([]);
+    expect(markdownGeneralas(p)).toContain("- 1. Első\n- 9. Idézett");
+  });
+
   it("determinisztikus: kétszeri futás byte-azonos", async () => {
     const alapHtml = await readFile(join(FIXTURES, "mini-alap.html"), "utf8");
     const blokkHtml = await readFile(join(FIXTURES, "mini-blokk.html"), "utf8");

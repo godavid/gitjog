@@ -35,6 +35,7 @@ import {
   elozmenySzoveg,
   type Elozmeny,
   helyreallitasKell,
+  igazoltRovidules,
   modositoBlokkValtozas,
   modositoTorveny,
   regebbiAllapot,
@@ -320,7 +321,9 @@ async function fut(): Promise<void> {
         async () => (existsSync(szovegUt) ? readFile(szovegUt, "utf8") : undefined),
       );
       if (regi !== undefined) {
-        if (anomaliaOk.has(js.slug)) {
+        if (igazoltRovidules(js.documentId, allapot.version, datum, md)) {
+          console.log(`[igazolt rövidülés] ${js.slug} ${datum} — a teljes szöveg SHA-256 lenyomata egyezik.`);
+        } else if (anomaliaOk.has(js.slug)) {
           console.warn(
             `[terjedelem-őr átengedve: --anomalia-ok] ${js.slug}: ${regi.length} → ${md.length} kar`,
           );

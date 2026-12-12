@@ -67,7 +67,7 @@ export function markdownGeneralas(p: ParsoltSnapshot): string {
     } else if (fo === "szakasz" || fo.startsWith("cikk") || fo === "rendelkezes") {
       // egyes törvényekben (pl. Mt.) a szakasz-div üres jelölő — akkor nincs heading
       if (t) sorok.push({ md: `#### ${t}`, lista: 0 });
-    } else if (fo.startsWith("betusPont") || fo.startsWith("szamosPont") || fo === "mellekletPont") {
+    } else if (fo === "pont" || fo.startsWith("betusPont") || fo.startsWith("szamosPont") || fo === "mellekletPont") {
       if (t) sorok.push({ md: `- ${t.replace(/\n+/g, " ")}`, lista: 1 });
     } else if (fo.startsWith("ketbetusAlPont") || fo.startsWith("betusAlPont") || fo === "mellekletBetusPont") {
       if (t) sorok.push({ md: `  - ${t.replace(/\n+/g, " ")}`, lista: 2 });
