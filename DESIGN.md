@@ -51,7 +51,9 @@ törvényszöveget és diffet görget: VILÁGOS téma az alap (papír-érzet),
 - Diff-nézet (`DiffNezet`): sorszintű, +/− háttértint, egyesített (unified) nézet; a
   változatlan blokkokból 3 sor kontextus marad, a többi egy „⋯ N változatlan sor ⋯”
   sorba csukódik. A fejlécben a két időállapot dátuma, nem szomszédos állapotoknál az
-  összevont módosítási lépések száma, és a bekerült/kikerült sorok száma.
+  összevont módosítási lépések száma, és a bekerült/kikerült sorok száma. Ha az adat
+  megnevezi a módosító jogszabályt, a fejléc végén halvány, 13 px-es „Módosította: …” sor
+  áll (`.modosito`, `components/Modositok.tsx`); ugyanez az idővonalon és a havi listában.
 - § headingek horgony-linkkel (hover-en látszó ¶ jel, pecsétzöld).
 - Disclaimersáv: keskeny, papírnál egy árnyalattal sötétebb sáv, nem banner.
 - Fókuszgyűrű: 2px pecsétzöld outline, offset 2px — minden interaktív elemen.

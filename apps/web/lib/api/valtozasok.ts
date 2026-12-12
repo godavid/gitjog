@@ -16,16 +16,17 @@ import {
   type FelvetelSor,
   type JogszabalyTetel,
 } from "@/lib/adat";
+import { normalizal } from "@/lib/hivatkozas-feloldas";
 import {
   ApiHiba,
   csonkol,
+  darabszam,
   diffUrl,
   jogszabalyTerkep,
   jogszabalyUrl,
   KORLAT,
   korlatozottParhuzam,
   MEGJEGYZES,
-  normalizal,
 } from "./kozos";
 import { ervenyesDatum } from "./datum";
 import { honapok, kurzorParse, lapoz, type Kurzor } from "./kurzor";
@@ -57,6 +58,8 @@ export interface ValtozasTetel {
   datum: string;
   /** az előző időállapot; `null`, ha ez a jogszabály első (hatálybalépő) szövege */
   elozo_datum: string | null;
+  /** a változást okozó jogszabályok megjelölései; `null`, ha az adat nem nevezi meg őket */
+  modositok: string[] | null;
   /** mikor került a repóba (csak a napló-ágon ismert) */
   felveve: string | null;
   erintett_szakaszok: ErintettSzakasz[];
@@ -162,6 +165,7 @@ async function tetelKifejt(n: Nyers, t: JogszabalyTetel): Promise<ValtozasTetel>
     cim: t.cim,
     datum: n.datum,
     elozo_datum: elozo?.datum ?? null,
+    modositok: akt?.modositok?.length ? akt.modositok : null,
     felveve: n.felveve,
     erintett_szakaszok: erintett,
     tovabbi_szakaszok: tovabbi,
@@ -189,7 +193,7 @@ export async function valtozasokApi(p: ValtozasokParam): Promise<ValtozasokValas
       "felveve_utan",
     );
   }
-  const darab = Math.min(Math.max(p.limit ?? KORLAT.valtozasokAlap, 1), KORLAT.valtozasokMax);
+  const darab = darabszam(p.limit, KORLAT.valtozasokAlap, KORLAT.valtozasokMax);
   const terkep = await jogszabalyTerkep();
   const szur = szurok(p, terkep);
 

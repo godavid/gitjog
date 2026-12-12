@@ -105,6 +105,12 @@ index/jogszabalyok.json         az összes jogszabály listája
 index/allapotok.json            időállapot → commit SHA térkép`}
           </code>
         </pre>
+        <p>
+          Az újonnan felvett időállapotok bejegyzése az opcionális <code>modositok</code> kulcsban
+          megnevezi a módosító jogszabályokat (például „2025. évi CXVII. törvény”), a commit üzenete
+          pedig <code>Módosította:</code> blokkban sorolja fel őket. A korábban felvett
+          időállapotoknál a kulcs hiányzik.
+        </p>
         <p>Néhány dolog, amit a git önmagában megválaszol:</p>
         <pre className="kodblokk">
           <code>

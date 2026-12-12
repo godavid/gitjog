@@ -20,6 +20,15 @@ describe("AGENTS_MD (az adat-repo agent-útmutatója)", () => {
   it("leírja az opaque kurzort", () => {
     expect(AGENTS_MD).toContain("kovetkezo_felveve_utan");
   });
+  it("leírja az opcionális modositok mezőt és a Módosította blokkot", () => {
+    expect(AGENTS_MD).toContain("[{datum, verzio, sha, modositok?}]");
+    expect(AGENTS_MD).toContain("`Módosította:`");
+    expect(AGENTS_MD).toContain("absent when unknown");
+  });
+  it("már nem állítja, hogy a módosító törvény nincs rögzítve", () => {
+    expect(AGENTS_MD).not.toMatch(/amending act[^.]*is \*\*not\*\* recorded/);
+    expect(AGENTS_MD).not.toContain("Which amending act caused a change is not recorded");
+  });
   it("van karbantartási szakasza", () => {
     expect(AGENTS_MD).toContain("Maintaining this repository");
   });
@@ -29,6 +38,10 @@ describe("README_MD, LICENSE_TXT, LICENSE_HU_MD (backfill-magok)", () => {
   it("a README nem ad reflog-receptet (a main@{dátum} csak figyelmeztetésként szerepelhet)", () => {
     expect(README_MD).not.toContain("git diff 'main@{");
     expect(README_MD).not.toMatch(/^[^#\n]*main@\{[^}]*\}[^\n]*\n/m);
+  });
+  it("a README formátumsora leírja a modositok mezőt és a Módosította blokkot", () => {
+    expect(README_MD).toContain("[{datum, verzio, sha, modositok?}]");
+    expect(README_MD).toContain("`Módosította:`");
   });
   it("a LICENSE a CC0 hivatalos szövege", () => {
     expect(LICENSE_TXT.startsWith("Creative Commons Legal Code")).toBe(true);

@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { NJT_BASE, teljesJogszabalyLista, type Jogszabaly } from "./config.js";
 import {
   getIdoallapotok,
+  getSnapshotHtml,
   getTeljesSnapshot,
   maiNapBudapest,
   napiGyoztesek,
@@ -46,16 +47,19 @@ import {
 } from "./health.js";
 import { ERVENYES_SHA, type AllapotBejegyzes as IndexAllapot } from "./index-ellenorzes-lib.js";
 import { kihagyottakSzuro, type KihagyottTetel } from "./kihagyottak.js";
+import { labjegyzetekKiolvasasa, modositoBlokk, ujModositok, type ModositoSor } from "./labjegyzet.js";
 import { AGENTS_MD } from "./sablonok.js";
 import type { IndexTetel } from "./kereso-index.js";
 import {
   ADAT_REPO_DIR,
   allapotShaTerkep,
+  allapotTetel,
   commit,
   fajlIras,
   git,
   metaJson,
   pushRebase,
+  type IndexBejegyzes,
 } from "./commit.js";
 
 const push = !process.argv.includes("--no-push");
@@ -130,9 +134,65 @@ async function frissessegJelzese(j: Frissesseg, bekerult: FelvetelTetel[]): Prom
  */
 const anomaliak = new Map<string, { datum: string; uzenet: string }>();
 
+// A kiegészítő letöltések együtt se merítsék ki a napi futás kétórás keretét.
+let labjegyzetKeretMs = 5 * 60_000;
+
 /** A mai esemény ténylegesen bekerült-e (commitolódott-e) az adat-repóba. */
 function bekerultEsemeny(e: UjEsemeny): boolean {
   return bekerultAllapot(e.allapot.hatalyba, anomaliak.get(e.js.slug)?.datum);
+}
+
+/**
+ * Az új időállapot módosító törvényei: a dátum szerint közvetlenül megelőző
+ * ismert állapot lábjegyzeteihez képest új lábjegyzetek törvény-hivatkozásai
+ * (labjegyzet.ts). Legfeljebb egy többlet njt-kérés állapotonként (az előző
+ * állapot alap-HTML-je). SOHA nem dob: előzmény nélkül, üres eredménynél és
+ * bármilyen hibánál undefined-ot ad, és a mező kimarad — a kiegészítő adat
+ * hibája nem állíthatja le a napi felvételt.
+ */
+async function modositokSzamitasa(
+  js: Jogszabaly,
+  allapot: Idoallapot,
+  alapHtml: string,
+  ismert: IndexAllapot[],
+): Promise<string[] | undefined> {
+  const hol = `${js.slug}@${allapot.hatalyba}`;
+  try {
+    let elozo: IndexAllapot | undefined;
+    for (const a of ismert) {
+      if (a.datum < allapot.hatalyba && (!elozo || a.datum > elozo.datum)) elozo = a;
+    }
+    if (!elozo) {
+      console.warn(`[módosítók] ${hol}: nincs korábbi állapot, a modositok mező kimarad`);
+      return undefined;
+    }
+    // A verzió az adat-repo indexéből jön, és az njt-URL meg a cache-útvonal része lesz.
+    if (!Number.isSafeInteger(elozo.verzio) || elozo.verzio < 0) {
+      throw new Error(`az előző állapot (${elozo.datum}) verziószáma érvénytelen`);
+    }
+    if (labjegyzetKeretMs <= 0) throw new Error("Elfogyott a lábjegyzetek letöltési időkerete");
+    const kezdet = Date.now();
+    let elozoHtml: string;
+    try {
+      const jel = AbortSignal.timeout(Math.min(15_000, labjegyzetKeretMs));
+      elozoHtml = await getSnapshotHtml(js.documentId, elozo.verzio, jel);
+    } finally {
+      labjegyzetKeretMs -= Date.now() - kezdet;
+    }
+    const lista = ujModositok(
+      labjegyzetekKiolvasasa(elozoHtml, { documentId: js.documentId, megjeloles: js.megjeloles, datum: elozo.datum }),
+      labjegyzetekKiolvasasa(alapHtml),
+      js.documentId,
+    );
+    if (lista.length === 0) {
+      console.warn(`[módosítók] ${hol}: nincs új törvény-hivatkozás a lábjegyzetekben, a modositok mező kimarad`);
+      return undefined;
+    }
+    return lista;
+  } catch (e) {
+    console.warn(`[módosítók] ${hol}: a lábjegyzetek olvasása sikertelen, a modositok mező kimarad — ${String(e)}`);
+    return undefined;
+  }
 }
 
 async function listaIndexOlvas(): Promise<IndexTetel[]> {
@@ -284,6 +344,7 @@ async function fut(): Promise<void> {
       i++;
     }
     const uzenetSorok: string[] = [];
+    const modositoSorok: ModositoSor[] = [];
     for (const { js, allapot } of napiak) {
       if (anomaliak.has(js.slug)) continue; // egy korábbi állapota ma kimaradt — ez sem mehet be
       const s = await getTeljesSnapshot(js.documentId, allapot.version);
@@ -344,13 +405,15 @@ async function fut(): Promise<void> {
           }
         }
       }
+      const modositok = await modositokSzamitasa(js, allapot, s.alapHtml, ismertNyers[js.slug] ?? []);
       // Az index bejegyzései sha-t is hordoznak; a meta.json állapotlistájába
-      // csak (datum, verzio) való — különben a sha beszivárog a meta.json-ba.
+      // csak (datum, verzio, modositok) való — különben a sha beszivárog a
+      // meta.json-ba. A korábbi állapotok modositok mezője megmarad.
       const allapotok = [
         ...(ismertNyers[js.slug] ?? []).filter((a) => a.datum !== allapot.hatalyba),
-        { datum: allapot.hatalyba, verzio: allapot.version },
+        { datum: allapot.hatalyba, verzio: allapot.version, modositok },
       ]
-        .map(({ datum, verzio }) => ({ datum, verzio }))
+        .map((a) => allapotTetel(a))
         .sort((a, b) => (a.datum < b.datum ? -1 : 1));
       ismertNyers[js.slug] = allapotok;
       await fajlIras(`jogszabalyok/${js.slug}/szoveg.md`, md);
@@ -359,6 +422,7 @@ async function fut(): Promise<void> {
       uzenetSorok.push(
         `${js.rovidites ?? js.megjeloles}: ${NJT_BASE}/jogszabaly/${js.documentId}.${allapot.version}`,
       );
+      modositoSorok.push({ nev: js.rovidites ?? js.megjeloles, modositok });
     }
     if (uzenetSorok.length === 0) continue; // a nap minden tétele kimaradt
     const nevek = napiak.filter(bekerultEsemeny).map((n) => n.js.rovidites ?? n.js.megjeloles);
@@ -366,7 +430,11 @@ async function fut(): Promise<void> {
       nevek.length === 1
         ? `${nevek[0]} — időállapot ${datum}`
         : `Időállapotok ${datum}: ${nevek.join(", ")}`;
-    await commit(`${cim}\n\nForrás (njt):\n${uzenetSorok.map((s) => `- ${s}`).join("\n")}`, datum);
+    // A tárgysor nem változhat: a shaTerkepParse() abból olvassa a dátumot.
+    await commit(
+      `${cim}\n\nForrás (njt):\n${uzenetSorok.map((s) => `- ${s}`).join("\n")}${modositoBlokk(modositoSorok)}`,
+      datum,
+    );
     console.log(`Commit: ${datum} — ${nevek.join(", ")}`);
   }
   const bekerult = esemenyek.filter(bekerultEsemeny);
@@ -393,7 +461,9 @@ async function fut(): Promise<void> {
     const szoveg = await git(["show", `${utolso.sha}:jogszabalyok/${js.slug}/szoveg.md`]);
     await fajlIras(`jogszabalyok/${js.slug}/szoveg.md`, szoveg);
     const nev = js.rovidites ?? js.megjeloles;
-    if (await commit(`${nev} — időállapot ${utolso.datum} (HEAD-helyreállítás)`, utolso.datum)) {
+    const blokk = modositoBlokk([{ nev, modositok: utolso.modositok }]);
+    const torzs = blokk ? `\n\nForrás (njt):\n- ${nev}: ${NJT_BASE}/jogszabaly/${js.documentId}.${utolso.verzio}${blokk}` : "";
+    if (await commit(`${nev} — időállapot ${utolso.datum} (HEAD-helyreállítás)${torzs}`, utolso.datum)) {
       console.log(`Commit: ${utolso.datum} — ${nev} (HEAD-helyreállítás)`);
     }
   }
@@ -408,14 +478,14 @@ async function fut(): Promise<void> {
   const valtozottSlugok = [...new Set(bekerult.map((e) => e.js.slug))];
   const allapotIndex = JSON.parse(
     await readFile(join(ADAT_REPO_DIR, "index", "allapotok.json"), "utf8"),
-  ) as Record<string, { datum: string; verzio: number; sha: string }[]>;
+  ) as Record<string, IndexBejegyzes[]>;
   // A felvételi napló a „mikor került be" kérdés cursora (lásd felvetel.ts):
   // a ma bekerült állapotok a friss SHA-térképből kapják a commitjukat.
   const naploTetelek: FelvetelTetel[] = [];
   for (const slug of valtozottSlugok) {
     const shak = await allapotShaTerkep(slug);
     const sajat = (ismertNyers[slug] ?? [])
-      .map((a) => ({ datum: a.datum, verzio: a.verzio, sha: shak.get(a.datum) ?? "" }))
+      .map((a) => allapotTetel(a, shak.get(a.datum) ?? ""))
       .filter((a) => a.sha !== "");
     allapotIndex[slug] = sajat;
     await fajlIras(`jogszabalyok/${slug}/allapotok.json`, JSON.stringify(sajat, null, 2) + "\n");

@@ -33,18 +33,28 @@ function szam(paragrafus: string): string {
   return s.trim().toUpperCase();
 }
 
-export function paragrafusKivag(md: string, paragrafus: string): ParagrafusReszlet | undefined {
-  const keresett = szam(paragrafus);
+/**
+ * A szöveg minden sor eleji §-futama, a szöveg sorrendjében: a § a következő
+ * „N. §” sorig vagy headingig tart, és azonos számnál csak az első előfordulás
+ * számít. Lusta: a `paragrafusKivag()` az első találatnál megáll.
+ */
+export function* paragrafusFutamok(md: string): Generator<ParagrafusReszlet> {
   const hasznaltIdk = new Map<string, number>();
+  const latott = new Set<string>();
   let cim = "";
   let horgony = "";
-  let gyujt: string[] | null = null;
-  let talalt: ParagrafusReszlet | undefined;
+  let akt: ParagrafusReszlet | undefined;
+  let gyujt: string[] = [];
 
   for (const sor of md.split("\n")) {
     const h = sor.match(HEADING);
+    const p = h ? null : sor.match(PARAGRAFUS_SOR);
+    if ((h || p) && akt) {
+      akt.szoveg = gyujt.join("\n").trim();
+      yield akt;
+      akt = undefined;
+    }
     if (h) {
-      if (gyujt) break; // a § futama a következő headingnél véget ér
       cim = h[1]!;
       const alap = horgonyId(cim);
       const eddig = hasznaltIdk.get(alap) ?? 0;
@@ -52,18 +62,24 @@ export function paragrafusKivag(md: string, paragrafus: string): ParagrafusReszl
       horgony = eddig === 0 ? alap : `${alap}-${eddig + 1}`;
       continue;
     }
-    const p = sor.match(PARAGRAFUS_SOR);
     if (p) {
-      if (gyujt) break; // következő § — vége
-      if (p[1]!.toUpperCase() === keresett) {
+      if (!latott.has(p[1]!)) {
+        latott.add(p[1]!);
+        akt = { horgony, cim, paragrafus: `${p[1]}. §`, szoveg: "" };
         gyujt = [sor];
-        talalt = { horgony, cim, paragrafus: `${p[1]}. §`, szoveg: "" };
-        continue;
       }
+      continue;
     }
-    if (gyujt && sor.trim() !== "" && !sor.startsWith("# ")) gyujt.push(sor);
+    if (akt && sor.trim() !== "" && !sor.startsWith("# ")) gyujt.push(sor);
   }
-  if (!talalt || !gyujt) return undefined;
-  talalt.szoveg = gyujt.join("\n").trim();
-  return talalt;
+  if (akt) {
+    akt.szoveg = gyujt.join("\n").trim();
+    yield akt;
+  }
+}
+
+export function paragrafusKivag(md: string, paragrafus: string): ParagrafusReszlet | undefined {
+  const keresett = `${szam(paragrafus)}. §`;
+  for (const f of paragrafusFutamok(md)) if (f.paragrafus === keresett) return f;
+  return undefined;
 }

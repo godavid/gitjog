@@ -18,7 +18,7 @@ const REVALIDATE = 21_600; // 6 óra
  * SZERKEZETE változik (más mezők, más URL-halmaz), a régi eredmény a revalidate
  * ablak végéig kiszolgálódik — a friss kód ellenére. Ilyenkor ezt kell léptetni.
  */
-export const CACHE_VERZIO = "5";
+export const CACHE_VERZIO = "7";
 /** on-demand revalidate címke: az adat-repo push-webhookja (/api/revalidate) ezt dobja */
 export const ADAT_TAG = "adat-repo";
 
@@ -39,6 +39,8 @@ export interface Allapot {
   datum: string; // YYYY-MM-DD
   verzio: number;
   sha: string; // az adott állapotot rögzítő commit
+  /** a változást okozó jogszabályok megjelölései; a régi bejegyzésekből hiányzik */
+  modositok?: string[];
 }
 
 const varj = (ms: number) => new Promise((kesz) => setTimeout(kesz, ms));
@@ -118,6 +120,7 @@ export async function getAllapotok(): Promise<Record<string, Allapot[]>> {
 export interface ValtozasTetel {
   tetel: JogszabalyTetel;
   datum: string;
+  modositok?: string[];
   /** az előző időállapot dátuma; `null`, ha ez a jogszabály hatálybalépése */
   elozoDatum: string | null;
 }
@@ -140,6 +143,7 @@ export async function legutobbiValtozasokFrissen(limit: number): Promise<Valtoza
       sorok.push({
         tetel,
         datum: sajat[i]!.datum,
+        modositok: sajat[i]!.modositok,
         elozoDatum: i > 0 ? sajat[i - 1]!.datum : null,
       });
     }
@@ -187,6 +191,26 @@ export const getHaviBontas = unstable_cache(
     return { slugok, honapok };
   },
   ["havi-bontas", CACHE_VERZIO],
+  { revalidate: REVALIDATE, tags: [ADAT_TAG] },
+);
+
+/**
+ * A módosító jogszabályok térképe: „slug@datum" → megjelölések, csak azokra az
+ * időállapotokra, amelyeknél az adat-repo megnevezi a módosítót. Évenként külön
+ * bejegyzés, hogy a történet bővülésével se érjük el a 2 MB-os korlátot.
+ */
+export const getModositoTerkep = unstable_cache(
+  async (ev: string): Promise<Record<string, string[]>> => {
+    const allapotok = await getAllapotok();
+    const terkep: Record<string, string[]> = {};
+    for (const [slug, sajat] of Object.entries(allapotok)) {
+      for (const a of sajat) {
+        if (a.modositok?.length && a.datum.slice(0, 4) === ev) terkep[`${slug}@${a.datum}`] = a.modositok;
+      }
+    }
+    return terkep;
+  },
+  ["modosito-terkep", CACHE_VERZIO],
   { revalidate: REVALIDATE, tags: [ADAT_TAG] },
 );
 

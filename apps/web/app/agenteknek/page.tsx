@@ -11,6 +11,7 @@ import {
   MCP_REGISTRY_URL,
   MCP_TOOLOK,
   MCP_URL,
+  NAPTAR_RSS_URL,
   OPENAPI_URL,
   REST_PELDAK,
   RSS_URL,
@@ -154,6 +155,16 @@ export default async function AgenteknekOldal() {
             </dd>
           </div>
           <div>
+            <dt>RSS: hatálybalépési naptár</dt>
+            <dd>
+              <p>
+                A kihirdetett, de még nem hatályos időállapotok a várt hatálybalépés napjával. Előrejelzés:
+                a dátum ideiglenes. Az oldala: <Link href="/hatalybalepes">Hatálybalépési naptár</Link>.
+              </p>
+              <KodSor kod={NAPTAR_RSS_URL} mit="a hatálybalépési naptár RSS-feedjének címe" />
+            </dd>
+          </div>
+          <div>
             <dt>GitHub commit-feed (Atom)</dt>
             <dd>
               <p>
@@ -207,7 +218,7 @@ export default async function AgenteknekOldal() {
       <section className="szoveg-szekcio" id="api" aria-labelledby="api-cim">
         <h2 id="api-cim">REST API</h2>
         <p>
-          Ugyanaz a négy művelet, egyszerű GET-tel és JSON-válasszal. A teljes leírás OpenAPI 3.1
+          Ugyanaz a hat művelet, egyszerű GET-tel és JSON-válasszal. A teljes leírás OpenAPI 3.1
           alakban:
         </p>
         <KodSor kod={OPENAPI_URL} mit="az OpenAPI-leírás címe" />

@@ -53,7 +53,7 @@ function darabol(sorok: string[]): string[] {
   return darabok;
 }
 
-export function szakaszokraBont(md: string): Szakasz[] {
+export function szakaszokraBont(md: string, sorelvalaszto: " " | "\n" = " "): Szakasz[] {
   const szakaszok: Szakasz[] = [];
   const hasznaltIdk = new Map<string, number>(); // ütközésfeloldás, mint az mdRenderben
   let cim = "";
@@ -69,7 +69,7 @@ export function szakaszokraBont(md: string): Szakasz[] {
     // Ilyenkor darabolunk, mert egy több száz kilobájtos szakasz a relevanciát
     // (ts_rank_cd hossznormalizálás) és a kiemelést is elrontaná.
     // A headinges szakaszokat NEM daraboljuk: a mélylink egy §-ra mutasson.
-    for (const szoveg of cim ? [sorok.join(" ").trim()] : darabol(sorok)) {
+    for (const szoveg of cim ? [sorok.join(sorelvalaszto).trim()] : darabol(sorok)) {
       if (szoveg) szakaszok.push({ sorszam: ++sorszam, cim, horgony, szoveg });
     }
     sorok = [];

@@ -24,6 +24,17 @@ const L = {
   tol: "A korábbi időállapot napja (YYYY-MM-DD).",
   ig: "A későbbi időállapot napja (YYYY-MM-DD).",
   diffHorgony: "Csak ezt a §-t (horgony).",
+  tortenetHorgony:
+    "A § horgonya, pl. „6-272-sz-megbizasi-szerzodes” (a `kereses` vagy a tartalomjegyzék adja). A történet a horgonyt követi: átszámozott vagy új című § más horgonyon folytatódik.",
+  elott:
+    "Csak az ennél a napnál (YYYY-MM-DD) korábbi időállapotok. Lapozáshoz a válasz `kovetkezo_elott` mezőjét add meg. A válasz `paragrafus` mezőjével keress tovább, ha van, különben a `horgony` értékével.",
+  tortenetLimit: `Egy hívásban vizsgált időállapotok száma (alap ${KORLAT.tortenetAlap}, max ${KORLAT.tortenetMax}).`,
+  hatalybalepes: {
+    since: "A várt hatálybalépés napjától (YYYY-MM-DD). A mai napnál korábbi tétel soha nem jön.",
+    until: "A várt hatálybalépés napjáig (YYYY-MM-DD).",
+    slugs: "Csak ezek a jogszabályok (slug). Az indexben még nem szereplő törvény így kimarad.",
+    limit: `Tételek száma (alap ${KORLAT.hatalybalepesAlap}, max ${KORLAT.hatalybalepesMax}).`,
+  },
 };
 
 // Felső hosszkorlát minden szabad szöveges paraméteren: a kereső-regexek és az
@@ -31,6 +42,13 @@ const L = {
 const MAX = 200;
 const szoveg = () => z.string().max(MAX);
 const cursor = z.string().max(160);
+/** a § horgonya: az `mdRender()` heading-id-jének karakterkészlete */
+const horgony = szoveg().regex(/^[a-z0-9-]+$/, "csak kisbetű, számjegy és kötőjel");
+const restSlugok = z
+  .string()
+  .max(MAX * 10)
+  .optional()
+  .transform((s) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined));
 
 const datum = z
   .string()
@@ -67,6 +85,19 @@ export const MCP = {
     ig: datum.describe(L.ig),
     horgony: szoveg().optional().describe(L.diffHorgony),
   }),
+  szakasz_tortenet: z.object({
+    slug: szoveg().min(1).describe(L.slug),
+    horgony: horgony.optional().describe(L.tortenetHorgony),
+    paragrafus: szoveg().optional().describe(L.paragrafus),
+    elott: datum.optional().describe(L.elott),
+    limit: z.number().int().positive().optional().describe(L.tortenetLimit),
+  }),
+  hatalybalepes: z.object({
+    since: datum.optional().describe(L.hatalybalepes.since),
+    until: datum.optional().describe(L.hatalybalepes.until),
+    slugs: z.array(szoveg()).max(KORLAT.hatalybalepesMax).optional().describe(L.hatalybalepes.slugs),
+    limit: z.number().int().positive().optional().describe(L.hatalybalepes.limit),
+  }),
 };
 
 export const REST = {
@@ -85,11 +116,7 @@ export const REST = {
     felveve_utan: cursor.optional(),
     since: datum.optional(),
     until: datum.optional(),
-    slugs: z
-      .string()
-      .max(MAX * 10)
-      .optional()
-      .transform((s) => (s ? s.split(",").map((x) => x.trim()).filter(Boolean) : undefined)),
+    slugs: restSlugok,
     q: szoveg().optional(),
     limit: restSzam.optional(),
   }),
@@ -98,6 +125,19 @@ export const REST = {
     tol: datum,
     ig: datum,
     horgony: szoveg().optional(),
+  }),
+  szakasz_tortenet: z.object({
+    slug: szoveg().min(1),
+    horgony: horgony.optional(),
+    paragrafus: szoveg().optional(),
+    elott: datum.optional(),
+    limit: restSzam.optional(),
+  }),
+  hatalybalepes: z.object({
+    since: datum.optional(),
+    until: datum.optional(),
+    slugs: restSlugok,
+    limit: restSzam.optional(),
   }),
 };
 

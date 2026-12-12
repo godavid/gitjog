@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { allapotShaTerkep, datumEnv, shaTerkepParse } from "../src/commit.js";
+import { allapotShaTerkep, allapotTetel, datumEnv, shaTerkepParse } from "../src/commit.js";
+import { modositoBlokk } from "../src/labjegyzet.js";
 
 const execFileP = promisify(execFile);
 
@@ -59,6 +60,82 @@ describe("shaTerkepParse", () => {
   it("a '|' karaktert tartalmazó üzenet nem töri el a parse-t", () => {
     const t = shaTerkepParse("fff555|1970-01-01|1930. évi I. törvény — időállapot 1930-06-14 | megjegyzés");
     expect(t.get("1930-06-14")).toBe("fff555");
+  });
+});
+
+describe("allapotTetel (az állapotlisták újraépítése)", () => {
+  it("érték nélkül pontosan a korábbi alak: nincs modositok kulcs, null vagy üres tömb", () => {
+    expect(JSON.stringify(allapotTetel({ datum: "2024-01-01", verzio: 7 }))).toBe(
+      '{"datum":"2024-01-01","verzio":7}',
+    );
+    expect(JSON.stringify(allapotTetel({ datum: "2024-01-01", verzio: 7, modositok: undefined }, "abc"))).toBe(
+      '{"datum":"2024-01-01","verzio":7,"sha":"abc"}',
+    );
+    expect(JSON.stringify(allapotTetel({ datum: "2024-01-01", verzio: 7, modositok: [] }, "abc"))).toBe(
+      '{"datum":"2024-01-01","verzio":7,"sha":"abc"}',
+    );
+  });
+
+  it("a meglévő modositok átmegy a meta.json- és az allapotok.json-alakba is", () => {
+    const regi = { datum: "2026-01-01", verzio: 12, modositok: ["2025. évi LXVI. törvény"] };
+    expect(JSON.stringify(allapotTetel(regi))).toBe(
+      '{"datum":"2026-01-01","verzio":12,"modositok":["2025. évi LXVI. törvény"]}',
+    );
+    expect(JSON.stringify(allapotTetel(regi, "abc"))).toBe(
+      '{"datum":"2026-01-01","verzio":12,"sha":"abc","modositok":["2025. évi LXVI. törvény"]}',
+    );
+  });
+
+  it("az index sha-ja nem szivárog a meta.json-alakba, a modositok viszont megmarad", () => {
+    const indexbol = { datum: "2026-01-01", verzio: 12, sha: "abc", modositok: ["2025. évi LXVI. törvény"] };
+    expect(allapotTetel(indexbol)).toEqual({
+      datum: "2026-01-01",
+      verzio: 12,
+      modositok: ["2025. évi LXVI. törvény"],
+    });
+  });
+
+  it("egy teljes lista újraépítése a régi tételek értékét megtartja az új tétel mellett", () => {
+    const ismert = [
+      { datum: "2025-07-01", verzio: 10, sha: "a1", modositok: ["2025. évi XLIX. törvény"] },
+      { datum: "2024-01-01", verzio: 9, sha: "a0" },
+    ];
+    const uj = { datum: "2026-01-01", verzio: 12, modositok: ["2025. évi LXVI. törvény"] };
+    const meta = [...ismert, uj].map((a) => allapotTetel(a)).sort((a, b) => (a.datum < b.datum ? -1 : 1));
+    expect(meta).toEqual([
+      { datum: "2024-01-01", verzio: 9 },
+      { datum: "2025-07-01", verzio: 10, modositok: ["2025. évi XLIX. törvény"] },
+      { datum: "2026-01-01", verzio: 12, modositok: ["2025. évi LXVI. törvény"] },
+    ]);
+    const shak = new Map([["2024-01-01", "a0"], ["2025-07-01", "a1"], ["2026-01-01", "a2"]]);
+    expect(meta.map((a) => allapotTetel(a, shak.get(a.datum) ?? ""))).toEqual([
+      { datum: "2024-01-01", verzio: 9, sha: "a0" },
+      { datum: "2025-07-01", verzio: 10, sha: "a1", modositok: ["2025. évi XLIX. törvény"] },
+      { datum: "2026-01-01", verzio: 12, sha: "a2", modositok: ["2025. évi LXVI. törvény"] },
+    ]);
+  });
+});
+
+describe("állapot-commit üzenete a Módosította blokkal", () => {
+  const targy = "Ptk. — időállapot 2026-01-01";
+  const forras = "Forrás (njt):\n- Ptk.: https://njt.jog.gov.hu/jogszabaly/2013-5-00-00.99";
+
+  it("a tárgysor változatlan, a blokk a Forrás blokk után, üres sorral elválasztva áll", () => {
+    const uzenet = `${targy}\n\n${forras}${modositoBlokk([{ nev: "Ptk.", modositok: ["2025. évi LXVI. törvény"] }])}`;
+    expect(uzenet.split("\n")).toEqual([
+      targy,
+      "",
+      "Forrás (njt):",
+      "- Ptk.: https://njt.jog.gov.hu/jogszabaly/2013-5-00-00.99",
+      "",
+      "Módosította:",
+      "- Ptk.: 2025. évi LXVI. törvény",
+    ]);
+    expect(shaTerkepParse(`abc|2026-01-01|${uzenet.split("\n")[0]}`).get("2026-01-01")).toBe("abc");
+  });
+
+  it("érték nélkül az üzenet a korábbi: a Forrás blokkal zárul", () => {
+    expect(`${targy}\n\n${forras}${modositoBlokk([{ nev: "Ptk." }])}`).toBe(`${targy}\n\n${forras}`);
   });
 });
 
