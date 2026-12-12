@@ -440,6 +440,13 @@ h4:hover .horgony,
 .idovonal .muvelet a {
   white-space: nowrap;
 }
+/* „Módosította: …" sor: idővonal, havi lista (a rács teljes szélességén), diff-fejléc */
+.modosito {
+  display: block;
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--tinta-halvany);
+}
 
 /* ── diff ── */
 .diff {

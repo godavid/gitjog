@@ -57,6 +57,8 @@ export interface ValtozasTetel {
   datum: string;
   /** az előző időállapot; `null`, ha ez a jogszabály első (hatálybalépő) szövege */
   elozo_datum: string | null;
+  /** a változást okozó jogszabályok megjelölései; `null`, ha az adat nem nevezi meg őket */
+  modositok: string[] | null;
   /** mikor került a repóba (csak a napló-ágon ismert) */
   felveve: string | null;
   erintett_szakaszok: ErintettSzakasz[];
@@ -162,6 +164,7 @@ async function tetelKifejt(n: Nyers, t: JogszabalyTetel): Promise<ValtozasTetel>
     cim: t.cim,
     datum: n.datum,
     elozo_datum: elozo?.datum ?? null,
+    modositok: akt?.modositok?.length ? akt.modositok : null,
     felveve: n.felveve,
     erintett_szakaszok: erintett,
     tovabbi_szakaszok: tovabbi,
