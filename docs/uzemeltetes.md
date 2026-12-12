@@ -428,7 +428,13 @@ sha256:…` és `Vendored from …@<sha>`), az actionök többi fájlja a `vendo
 Kézzel nem szerkeszthetők; a `kapuk` workflow `vendor-sync check`-je ezt őrzi. Frissítés
 egy ci-workflows kiadásról, annak tiszta checkoutjából:
 `python3 .github/scripts/vendor-sync copy --from <checkout> --to .`, majd a
-`.github/scripts/vendor-sync` is a kiadásból. A sablonmásolatok (`monitoring-proof.yml`,
+`.github/scripts/vendor-sync` is a kiadásból. **Dependabot-PR a vendorolt workflow-n:**
+a `.github/dependabot.yml` egy csoportban lépteti az actionöket, ezért egy bump a vendorolt
+`post-deploy-smoke.yml` külső pinjét (`actions/checkout`) is szerkesztheti, és a `kapuk`
+workflow `vendor-sync` jobja pirosra vált (`edited after the copy`). A `red-issue.yml`-ban
+ma nincs külső `uses:`, de ugyanez érvényes rá, ha egy kiadás pinelt actiont hoz. Ilyenkor a
+vendorolt fájl hunkját ki kell venni a PR-ből (vagy a PR-t le kell zárni), a többi workflow
+bumpja mehet; a vendorolt fájl frissítése a következő ci-workflows kiadásból másolással jön. A sablonmásolatok (`monitoring-proof.yml`,
 `.monitoring/*`) a kiadott fejlécet tartják, újraszámolt hash nélkül. A smoke-action
 infrastruktúra-hibája (setup-node, `npm ci`, Chromium) `result=tool-error`: zöld lépés
 figyelmeztetéssel, incidens-issue nélkül. További
