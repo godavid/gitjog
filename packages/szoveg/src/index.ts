@@ -6,10 +6,12 @@ export { horgonyId, MAX_TORZS_HOSSZ, szakaszokraBont, type Szakasz } from "./sza
 export { arabbolRomai, romaibolArab } from "./romai";
 export { valtozasSzamitas, type Blokk, type BlokkTipus, type Valtozas } from "./sor-diff";
 export {
+  hivatkozasokKeres,
   hivatkozasParse,
   paragrafusHorgony,
   szakaszKeres,
   type Hivatkozas,
+  type HivatkozasTalalat,
 } from "./hivatkozas";
 export {
   szakaszDiff,

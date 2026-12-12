@@ -62,6 +62,153 @@ export function hivatkozasParse(q: string): Hivatkozas | null {
   return null;
 }
 
+// ── Futó szöveg szkennelése ────────────────────────────────────────────────
+// A fenti minták korlátos, globális változatai: egy sor 100 KB is lehet, és a
+// szkenner minden jogszabály-renderelésnél fut, ezért minden kvantor korlátos,
+// a §-onkénti környezetvizsgálat pedig legfeljebb ABLAK karaktert néz vissza.
+//
+// Pontosság a találati arány előtt: jogi szövegben a hamis link rosszabb a
+// hiányzónál. Csupasz (csak `paragrafus`) találat ezért csak akkor születik, ha
+// a § előtt nem áll más jogforrásra utaló szó.
+
+const BETU = "A-Za-záéíóöőúüűÁÉÍÓÖŐÚÜŰ";
+const NAGYBETU = "A-ZÁÉÍÓÖŐÚÜŰ";
+const SZAM = String.raw`\d{1,5}(?::\d{1,5})?(?:\/[a-z])?`;
+const ABLAK = 120;
+const LANC_MAX = 60;
+
+const MEGJELOLES_G =
+  /(?<!\d)(\d{4})\.?\s{0,2}évi\s{1,2}([ivxlcdm]{1,12})\.?\s{0,2}(?:törvény|tv\b\.?)/gi;
+const PARAGRAFUS_G = new RegExp(String.raw`(?<![\w:\/])(${SZAM})\.?\s{0,2}§`, "gi");
+// „12., 13. és 14. §", „12–14. §": a § előtti felsorolás; a környezet a felsorolás elejénél dől el
+const FELSOROLAS = new RegExp(
+  String.raw`(?:${SZAM}\.?(?:,\s?|\s(?:és|vagy|valamint|illetve)\s|\s?[–-]\s?)){1,8}$`,
+  "i",
+);
+// a § előtt álló rövidítés-jelölt: „Ptk.", „Áfa tv.", „(a továbbiakban: Ptk.)"
+const ROVIDITES_VEG = new RegExp(
+  String.raw`(?<![${BETU}\d])([${NAGYBETU}][${BETU}]{0,11}\.?(?:\s{1,2}tv\.?)?)\)?$`,
+);
+// mondatkezdő névelő és mutató szó nem rövidítés
+const NEM_ROVIDITES = /^(?:A|Az|E|Ezen|Jelen)$/;
+const E_TORVENY = new RegExp(String.raw`(?<![${BETU}])(?:e|ezen|jelen)\s{1,2}törvény$`, "i");
+// más jogforrásra utaló szó közvetlenül a § előtt (ragozva is): a § nem a jelen törvényé
+const MAS_JOGFORRAS = /törvény|rendelet|határozat|irányelv|^tv\.?$/i;
+// két § közti kötés, amelyen át a környezet öröklődik: „§-a és a", „§ (1) bekezdése, ", „§–"
+const LANC = new RegExp(
+  String.raw`^(?:-[a-záéíóöőúüű]{1,8})?` +
+    String.raw`(?:\s\(\d{1,3}\)(?:[–-]\(\d{1,3}\))?\s{1,2}bekezdés[a-záéíóöőúüű]{0,8})?` +
+    String.raw`(?:,\s{1,2}|\s(?:és|vagy|valamint|illetve)\s{1,2}|\s?[–-]\s?)(?:az?\s{1,2})?$`,
+);
+
+export interface HivatkozasTalalat {
+  /** a találat első karakterének indexe */
+  kezdet: number;
+  /** a találat utáni első karakter indexe; a rag („-a", „-ban") már kívül esik */
+  veg: number;
+  hivatkozas: Hivatkozas;
+}
+
+/**
+ * Egy § környezete: `null` = más (fel nem ismert) jogforrásé, nincs találat;
+ * üres objektum = a jelen törvény csupasz §-a; különben a hivatkozott törvény.
+ */
+type Kornyezet = Hivatkozas | null;
+
+/**
+ * Hivatkozások egy sor futó szövegben, növekvő sorrendben, átfedés nélkül:
+ * megjelölés („2013. évi V. törvény", mögötte opcionális §), rövidítés + §
+ * („Ptk. 6:272. §", `rovidites`-ként — a hívó oldja fel az index ellen) és
+ * csupasz § („a 12. § (3) bekezdése", csak `paragrafus`).
+ */
+export function hivatkozasokKeres(szoveg: string): HivatkozasTalalat[] {
+  const megjelolesek: HivatkozasTalalat[] = [];
+  const megjelolesVeg = new Map<number, number>(); // veg → index a megjelolesek-ben
+  for (const m of szoveg.matchAll(MEGJELOLES_G)) {
+    let arab: number;
+    try {
+      arab = romaibolArab(m[2]!);
+    } catch {
+      continue;
+    }
+    megjelolesVeg.set(m.index + m[0].length, megjelolesek.length);
+    megjelolesek.push({
+      kezdet: m.index,
+      veg: m.index + m[0].length,
+      hivatkozas: {
+        documentId: `${m[1]}-${arab}-00-00`,
+        megjeloles: `${m[1]}. évi ${m[2]!.toUpperCase()}. törvény`,
+      },
+    });
+  }
+
+  const paragrafusok: HivatkozasTalalat[] = [];
+  const beolvadt = new Set<number>(); // §-sal egy találattá olvadt megjelölések
+  let elozo: { veg: number; kornyezet: Kornyezet } | undefined;
+
+  for (const m of szoveg.matchAll(PARAGRAFUS_G)) {
+    const k = m.index;
+    const veg = k + m[0].length;
+    const ablak = szoveg.slice(Math.max(0, k - ABLAK), k);
+    const felsorolas = FELSOROLAS.exec(ablak);
+    const p = felsorolas ? k - felsorolas[0].length : k; // a környezet itt dől el
+    const elotte = szoveg.slice(Math.max(0, p - ABLAK), p).trimEnd();
+    const elotteVeg = elotte.length === 0 ? p : Math.max(0, p - ABLAK) + elotte.length;
+
+    let kornyezet: Kornyezet;
+    let kezdet = k;
+    const megjelolesIdx = elotteVeg < p ? megjelolesVeg.get(elotteVeg) : undefined;
+    const rovidites = ROVIDITES_VEG.exec(elotte);
+    if (megjelolesIdx !== undefined) {
+      const megjeloles = megjelolesek[megjelolesIdx]!;
+      kornyezet = megjeloles.hivatkozas;
+      if (p === k) {
+        kezdet = megjeloles.kezdet;
+        beolvadt.add(megjelolesIdx);
+      }
+    } else if (rovidites && !NEM_ROVIDITES.test(rovidites[1]!)) {
+      kornyezet = { rovidites: rovidites[1]!.replace(/\.$/, "").replace(/\s+/g, " ") };
+      // zárójeles alaknál („(a továbbiakban: Ptk.) 6:272. §") a link csak a §-ra kerül
+      if (p === k && !rovidites[0].endsWith(")")) kezdet = elotteVeg - rovidites[0].length;
+    } else if (
+      elozo &&
+      p - elozo.veg >= 0 &&
+      p - elozo.veg <= LANC_MAX &&
+      LANC.test(szoveg.slice(elozo.veg, p))
+    ) {
+      kornyezet = elozo.kornyezet;
+    } else if (E_TORVENY.test(elotte)) {
+      kornyezet = {};
+    } else if (MAS_JOGFORRAS.test(/\S{1,40}$/.exec(elotte)?.[0] ?? "")) {
+      kornyezet = null;
+    } else {
+      kornyezet = {};
+    }
+
+    elozo = { veg, kornyezet };
+    if (kornyezet) {
+      paragrafusok.push({
+        kezdet,
+        veg,
+        hivatkozas: { ...kornyezet, paragrafus: `${m[1]!.toUpperCase()}. §` },
+      });
+    }
+  }
+
+  const osszes = [...megjelolesek.filter((_, i) => !beolvadt.has(i)), ...paragrafusok].sort(
+    (a, b) => a.kezdet - b.kezdet,
+  );
+  // az átfedés-mentesség szerződés: ütközésnél a korábban kezdődő találat marad
+  const eredmeny: HivatkozasTalalat[] = [];
+  let utolsoVeg = 0;
+  for (const t of osszes) {
+    if (t.kezdet < utolsoVeg) continue;
+    eredmeny.push(t);
+    utolsoVeg = t.veg;
+  }
+  return eredmeny;
+}
+
 /** a § kanonikus alakjából a heading-horgony előtagja: „6:272. §" → „6-272-sz" */
 export function paragrafusHorgony(paragrafus: string): string {
   return horgonyId(paragrafus);
