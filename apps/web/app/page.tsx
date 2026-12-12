@@ -140,7 +140,8 @@ export default async function Fooldal() {
               <KodSor kod={MCP_URL} mit="az MCP-szerver címe" kiemelt />
             </dd>
             <dd className="csatorna-mit">
-              Claude, ChatGPT, Cursor, VS Code: keresés, egy § egy adott napon, mi változott, diff.{" "}
+              Claude, ChatGPT, Cursor, VS Code: keresés, egy § egy adott napon, mi változott, diff, egy §
+              története, hatálybalépési naptár.{" "}
               <a href="/agenteknek#mcp">Bekötés</a>
             </dd>
           </div>
@@ -153,7 +154,7 @@ export default async function Fooldal() {
           </div>
           <div>
             <dt>REST API</dt>
-            <dd className="csatorna-mit">ugyanaz a négy művelet GET-tel, JSON-válasszal</dd>
+            <dd className="csatorna-mit">ugyanaz a hat művelet GET-tel, JSON-válasszal</dd>
             <dd className="csatorna-hol">
               <a href="/api/v1/openapi.json">/api/v1/openapi.json</a>
             </dd>
