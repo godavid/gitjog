@@ -20,4 +20,4 @@ export {
   type SzakaszValtozas,
   type SzakaszValtozasTipus,
 } from "./szakasz-diff";
-export { paragrafusKivag, type ParagrafusReszlet } from "./paragrafus";
+export { paragrafusFutamok, paragrafusKivag, type ParagrafusReszlet } from "./paragrafus";

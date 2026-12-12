@@ -16,16 +16,17 @@ import {
   type FelvetelSor,
   type JogszabalyTetel,
 } from "@/lib/adat";
+import { normalizal } from "@/lib/hivatkozas-feloldas";
 import {
   ApiHiba,
   csonkol,
+  darabszam,
   diffUrl,
   jogszabalyTerkep,
   jogszabalyUrl,
   KORLAT,
   korlatozottParhuzam,
   MEGJEGYZES,
-  normalizal,
 } from "./kozos";
 import { ervenyesDatum } from "./datum";
 import { honapok, kurzorParse, lapoz, type Kurzor } from "./kurzor";
@@ -192,7 +193,7 @@ export async function valtozasokApi(p: ValtozasokParam): Promise<ValtozasokValas
       "felveve_utan",
     );
   }
-  const darab = Math.min(Math.max(p.limit ?? KORLAT.valtozasokAlap, 1), KORLAT.valtozasokMax);
+  const darab = darabszam(p.limit, KORLAT.valtozasokAlap, KORLAT.valtozasokMax);
   const terkep = await jogszabalyTerkep();
   const szur = szurok(p, terkep);
 

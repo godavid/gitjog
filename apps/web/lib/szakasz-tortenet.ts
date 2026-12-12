@@ -1,7 +1,8 @@
 // Egy § története: melyik időállapotokat vizsgáljuk egy kérésben, és a §
 // állapotonkénti szövegéből hogyan lesz lépéssor. Tiszta modul futásidejű
 // import nélkül, hogy node:test-tel közvetlenül tesztelhető legyen; a forrás
-// lekérése és a sorszintű blokkok a lib/api/szakasz-tortenet.ts dolga.
+// lekérése, a jegyzék építése (a `@gitjog/szoveg` §-bontásával) és a sorszintű
+// blokkok a lib/api/szakasz-tortenet.ts dolga.
 
 import type { SzakaszValtozasTipus } from "@gitjog/szoveg";
 
@@ -64,20 +65,6 @@ export interface JegyzekTalalat extends SzakaszCel {
   kivonat: string;
 }
 
-export interface ParagrafusFutam {
-  /** ahogy a szövegben áll: „18. §” */
-  paragrafus: string;
-  szoveg: string;
-}
-
-/** Egy kérés ennyi időállapotot vizsgál: a 2 MB-os forrásszövegek miatt kemény korlát. */
-export const TORTENET_ALAP = 12;
-export const TORTENET_MAX = 24;
-
-export function tortenetLimit(limit?: number): number {
-  return Math.min(Math.max(limit ?? TORTENET_ALAP, 1), TORTENET_MAX);
-}
-
 /**
  * Az `elott` napnál szigorúan korábbi (nélküle az összes) időállapot közül az
  * utolsó `limit` darab, plusz egy régebbi összevetési alap.
@@ -112,44 +99,6 @@ export function lepesekOsszeallit(sorok: SzakaszSor[], vanAlap: boolean): Torten
     lepesek.push({ datum, elozo_datum: elozo?.datum ?? null, tipus, regi, uj });
   }
   return lepesek.reverse();
-}
-
-const PARAGRAFUS_SOR = /^(\d+(?::\d+)?(?:\/[A-Z])?)\. §(?=\s|$)/;
-const HEADING = /^#{2,4} /;
-
-/**
- * A szöveg minden címsor nélküli §-futama egy menetben, a `@gitjog/szoveg`
- * `paragrafusKivag()` szabályaival: a § a sor elején áll, a következő „N. §”
- * sorig vagy headingig tart, és azonos számnál az első előfordulás nyer.
- */
-export function paragrafusFutamok(md: string): ParagrafusFutam[] {
-  const futamok: ParagrafusFutam[] = [];
-  const latott = new Set<string>();
-  let paragrafus = "";
-  let gyujt: string[] | null = null;
-  const lezar = () => {
-    if (gyujt) futamok.push({ paragrafus, szoveg: gyujt.join("\n").trim() });
-    gyujt = null;
-  };
-  for (const sor of md.split("\n")) {
-    if (HEADING.test(sor)) {
-      lezar();
-      continue;
-    }
-    const p = sor.match(PARAGRAFUS_SOR);
-    if (p) {
-      lezar();
-      if (!latott.has(p[1]!)) {
-        latott.add(p[1]!);
-        paragrafus = `${p[1]}. §`;
-        gyujt = [sor];
-      }
-      continue;
-    }
-    if (gyujt && sor.trim() !== "" && !sor.startsWith("# ")) gyujt.push(sor);
-  }
-  lezar();
-  return futamok;
 }
 
 /**

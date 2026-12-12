@@ -17,7 +17,7 @@ import {
   type NaptarTetel,
 } from "@/lib/hatalybalepes";
 import { ervenyesDatum } from "./datum";
-import { ApiHiba, jogszabalyUrl, MEGJEGYZES } from "./kozos";
+import { ApiHiba, darabszam, jogszabalyUrl, KORLAT, MEGJEGYZES } from "./kozos";
 
 export interface HatalybalepesParam {
   since?: string;
@@ -54,9 +54,7 @@ export interface Naptar {
   tetelek: NaptarTetel[];
 }
 
-export const HATALYBALEPES_KORLAT = { alap: 50, max: 200 } as const;
-
-export const ELOREJELZES_MEGJEGYZES =
+const ELOREJELZES_MEGJEGYZES =
   "Előrejelzés: a kihirdetett, de még nem hatályos időállapotok a napi ellenőrzés szerint. " +
   "A dátum ideiglenes — elmozdulhat vagy eltűnhet —, és a lista csak a naponta ellenőrzött " +
   "törvényeket fedi, nem teljes jogalkotási naptár. Az njt egyes időállapotoknál 3000. évi " +
@@ -100,10 +98,7 @@ export async function hatalybalepesApi(p: HatalybalepesParam): Promise<Hatalybal
     if (ertek && !ervenyesDatum(ertek))
       throw new ApiHiba(400, `A \`${mezo}\` alakja YYYY-MM-DD (valódi naptári dátum)`, mezo);
   }
-  const darab = Math.min(
-    Math.max(p.limit ?? HATALYBALEPES_KORLAT.alap, 1),
-    HATALYBALEPES_KORLAT.max,
-  );
+  const darab = darabszam(p.limit, KORLAT.hatalybalepesAlap, KORLAT.hatalybalepesMax);
 
   const { nap, tetelek } = await hatalybalepesNaptar(p);
   return {

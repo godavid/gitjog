@@ -5,20 +5,13 @@
 import { hatalybalepesNaptar, njtUrl } from "@/lib/api/hatalybalepes";
 import { jogszabalyUrl } from "@/lib/api/kozos";
 import { hatarozatlan } from "@/lib/hatalybalepes";
+import { esc } from "@/lib/md";
 import { OLDAL_URL } from "@/lib/sitemap";
 
 export const dynamic = "force-static";
 export const revalidate = 21600;
 
 const DARAB = 100;
-
-function esc(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
 
 /** RFC 822 dátum egy napból; jövőbeli időpont soha nem megy ki (a feedolvasók eldobnák) */
 function rssDatum(nap: string, most: number): string {

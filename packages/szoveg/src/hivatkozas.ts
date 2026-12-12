@@ -27,6 +27,27 @@ const PARAGRAFUS = /(\d{1,5}(?::\d{1,5})?(?:\/[a-z])?)\.?\s*§/i;
 // 1–2 szó, az első nagybetűs, max 12 karakter — „Ptk.", „Fftv.", „Áfa tv."
 const ROVIDITES = /^([A-ZÁÉÍÓÖŐÚÜŰ][A-Za-záéíóöőúüű]{0,11}\.?(?:\s+tv\.?)?)$/;
 
+/** évszám + római sorszám → documentId és kanonikus megjelölés; érvénytelen római számra `null` */
+function megjelolesHivatkozas(ev: string, romai: string): Hivatkozas | null {
+  let arab: number;
+  try {
+    arab = romaibolArab(romai);
+  } catch {
+    return null;
+  }
+  return { documentId: `${ev}-${arab}-00-00`, megjeloles: `${ev}. évi ${romai.toUpperCase()}. törvény` };
+}
+
+/** „Áfa  tv." → „Áfa tv": záró pont nélkül, egyszeres szóközzel */
+function roviditesAlak(r: string): string {
+  return r.replace(/\.$/, "").replace(/\s+/g, " ");
+}
+
+/** „18/a" → „18/A. §" */
+function paragrafusAlak(szam: string): string {
+  return `${szam.toUpperCase()}. §`;
+}
+
 export function hivatkozasParse(q: string): Hivatkozas | null {
   const szoveg = q.trim().replace(/\s+/g, " ");
   if (!szoveg) return null;
@@ -36,27 +57,20 @@ export function hivatkozasParse(q: string): Hivatkozas | null {
 
   const p = PARAGRAFUS.exec(maradek);
   if (p) {
-    eredmeny.paragrafus = `${p[1]!.toUpperCase()}. §`;
+    eredmeny.paragrafus = paragrafusAlak(p[1]!);
     maradek = (maradek.slice(0, p.index) + maradek.slice(p.index + p[0].length)).trim();
   }
 
   const m = MEGJELOLES.exec(maradek);
   if (m) {
-    let arab: number;
-    try {
-      arab = romaibolArab(m[2]!);
-    } catch {
-      return null;
-    }
-    eredmeny.documentId = `${m[1]}-${arab}-00-00`;
-    eredmeny.megjeloles = `${m[1]}. évi ${m[2]!.toUpperCase()}. törvény`;
-    return eredmeny;
+    const megjeloles = megjelolesHivatkozas(m[1]!, m[2]!);
+    return megjeloles && { ...eredmeny, ...megjeloles };
   }
 
   // A § mögötti maradék rövidítés lehet; § nélkül csak rövid, nagybetűs alak számít.
   const r = ROVIDITES.exec(maradek.replace(/[,;]$/, ""));
   if (r) {
-    eredmeny.rovidites = r[1]!.replace(/\.$/, "").replace(/\s+/g, " ");
+    eredmeny.rovidites = roviditesAlak(r[1]!);
     return eredmeny;
   }
   return null;
@@ -132,21 +146,11 @@ export function hivatkozasokKeres(szoveg: string): HivatkozasTalalat[] {
   const megjelolesek: HivatkozasTalalat[] = [];
   const megjelolesVeg = new Map<number, number>(); // veg → index a megjelolesek-ben
   for (const m of szoveg.matchAll(MEGJELOLES_G)) {
-    let arab: number;
-    try {
-      arab = romaibolArab(m[2]!);
-    } catch {
-      continue;
-    }
-    megjelolesVeg.set(m.index + m[0].length, megjelolesek.length);
-    megjelolesek.push({
-      kezdet: m.index,
-      veg: m.index + m[0].length,
-      hivatkozas: {
-        documentId: `${m[1]}-${arab}-00-00`,
-        megjeloles: `${m[1]}. évi ${m[2]!.toUpperCase()}. törvény`,
-      },
-    });
+    const hivatkozas = megjelolesHivatkozas(m[1]!, m[2]!);
+    if (!hivatkozas) continue;
+    const veg = m.index + m[0].length;
+    megjelolesVeg.set(veg, megjelolesek.length);
+    megjelolesek.push({ kezdet: m.index, veg, hivatkozas });
   }
 
   const paragrafusok: HivatkozasTalalat[] = [];
@@ -184,7 +188,7 @@ export function hivatkozasokKeres(szoveg: string): HivatkozasTalalat[] {
         beolvadt.add(megjelolesIdx);
       }
     } else if (rovidites && !NEM_ROVIDITES.test(rovidites[1]!)) {
-      kornyezet = { rovidites: rovidites[1]!.replace(/\.$/, "").replace(/\s+/g, " ") };
+      kornyezet = { rovidites: roviditesAlak(rovidites[1]!) };
       // zárójeles alaknál („(a továbbiakban: Ptk.) 6:272. §") a link csak a §-ra kerül
       if (p === k && !rovidites[0].endsWith(")")) kezdet = elotteVeg - rovidites[0].length;
     } else if (
@@ -219,7 +223,7 @@ export function hivatkozasokKeres(szoveg: string): HivatkozasTalalat[] {
       paragrafusok.push({
         kezdet,
         veg,
-        hivatkozas: { ...kornyezet, paragrafus: `${m[1]!.toUpperCase()}. §` },
+        hivatkozas: { ...kornyezet, paragrafus: paragrafusAlak(m[1]!) },
       });
     }
   }

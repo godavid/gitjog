@@ -1,11 +1,8 @@
 // OpenAPI 3.1 leírás a REST-végpontokról — a WebFetch-es agentek ezt olvassák.
 // A paraméter-leírások a sémákkal közösek (lib/api/semak.ts), így nem csúsznak szét.
 
-import { HATALYBALEPES_KORLAT } from "@/lib/api/hatalybalepes";
 import { KORLAT, MEGJEGYZES } from "@/lib/api/kozos";
 import { LEIRAS as L } from "@/lib/api/semak";
-import { TORTENET_LEIRAS as T } from "@/lib/api/semak-tortenet";
-import { TORTENET_ALAP, TORTENET_MAX } from "@/lib/szakasz-tortenet";
 import { OLDAL_URL } from "@/lib/sitemap";
 
 export const dynamic = "force-static";
@@ -106,11 +103,11 @@ export function GET() {
           description:
             "A `horgony` vagy a `paragrafus` kötelező. A régebbi változásokhoz a válasz `kovetkezo_elott` értékét add `elott`-ként. A legutolsó szövegben szereplő § korábbi lapja üres is lehet. Ismeretlen § esetén 404 a válasz.",
           parameters: [
-            q("slug", T.slug, { type: "string" }, true),
-            q("horgony", T.horgony, { type: "string", pattern: "^[a-z0-9-]+$" }),
-            q("paragrafus", T.paragrafus, { type: "string", example: "18. §" }),
-            q("elott", T.elott, datum),
-            q("limit", T.limit, { type: "integer", default: TORTENET_ALAP, maximum: TORTENET_MAX }),
+            q("slug", L.slug, { type: "string" }, true),
+            q("horgony", L.tortenetHorgony, { type: "string", pattern: "^[a-z0-9-]+$" }),
+            q("paragrafus", L.paragrafus, { type: "string", example: "18. §" }),
+            q("elott", L.elott, datum),
+            q("limit", L.tortenetLimit, { type: "integer", default: KORLAT.tortenetAlap, maximum: KORLAT.tortenetMax }),
           ],
           responses: valasz("A § változásai, legfrissebb elöl", "SzakaszTortenetValasz"),
         },
@@ -127,8 +124,8 @@ export function GET() {
             q("slugs", `${L.hatalybalepes.slugs} Vesszővel elválasztva.`, { type: "string" }),
             q("limit", L.hatalybalepes.limit, {
               type: "integer",
-              default: HATALYBALEPES_KORLAT.alap,
-              maximum: HATALYBALEPES_KORLAT.max,
+              default: KORLAT.hatalybalepesAlap,
+              maximum: KORLAT.hatalybalepesMax,
             }),
           ],
           responses: { "200": valasz("Várható hatálybalépések, a legközelebbi elöl", "HatalybalepesValasz")["200"], "400": hiba },

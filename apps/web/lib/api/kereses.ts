@@ -9,6 +9,7 @@ import { keresTeljes } from "@/lib/kereso";
 import {
   ApiHiba,
   csonkol,
+  darabszam,
   jogszabalyTerkep,
   jogszabalyUrl,
   KORLAT,
@@ -88,7 +89,7 @@ async function hivatkozasTalalat(
 }
 
 export async function keresesApi({ q, hatalyos = true, limit }: KeresesParam): Promise<KeresesValasz> {
-  const darab = Math.min(Math.max(limit ?? KORLAT.keresesAlap, 1), KORLAT.keresesMax);
+  const darab = darabszam(limit, KORLAT.keresesAlap, KORLAT.keresesMax);
   const keresett = q.trim();
   if (!keresett) throw new ApiHiba(400, "A `q` nem lehet üres", "q");
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { paragrafusKivag } from "../src/paragrafus";
+import { paragrafusFutamok, paragrafusKivag } from "../src/paragrafus";
 
 const MD = `# 2013. évi CXXII. törvény
 ### II. Fejezet — A FÖLD
@@ -45,5 +45,36 @@ describe("paragrafusKivag", () => {
   it("hiányzó §-ra undefined; a 1. § nem illeszkedik a 18. §-ra", () => {
     expect(paragrafusKivag(MD, "1. §")).toBeUndefined();
     expect(paragrafusKivag(MD, "8. §")).toBeUndefined();
+  });
+});
+
+describe("paragrafusFutamok", () => {
+  it("headingig vagy a következő §-ig tart, az első előfordulás nyer", () => {
+    const md = [
+      "# Törvény",
+      "## Alcím",
+      "bevezető sor",
+      "1. § (1) Első.",
+      "",
+      "(2) Második.",
+      "2/A. § Kettő per a.",
+      "### 3. § [Címsoros]",
+      "törzs",
+      "6:4. § Hat.",
+      "folytatás",
+      "1. § Másodpéldány.",
+      "ez már nem tartozik sehová",
+      "10. §-ban foglaltak szerint",
+    ].join("\n");
+    expect([...paragrafusFutamok(md)].map(({ paragrafus, szoveg }) => ({ paragrafus, szoveg }))).toEqual([
+      { paragrafus: "1. §", szoveg: "1. § (1) Első.\n(2) Második." },
+      { paragrafus: "2/A. §", szoveg: "2/A. § Kettő per a." },
+      { paragrafus: "6:4. §", szoveg: "6:4. § Hat.\nfolytatás" },
+    ]);
+    expect([...paragrafusFutamok("#### 6:272. § [Megbízás]\nszöveg")]).toEqual([]);
+  });
+  it("minden futam a paragrafusKivag() eredménye, horgonnyal és címmel", () => {
+    for (const f of paragrafusFutamok(MD)) expect(paragrafusKivag(MD, f.paragrafus)).toEqual(f);
+    expect([...paragrafusFutamok(MD)].map((f) => f.paragrafus)).toEqual(["18. §", "19. §", "18/A. §", "20. §"]);
   });
 });

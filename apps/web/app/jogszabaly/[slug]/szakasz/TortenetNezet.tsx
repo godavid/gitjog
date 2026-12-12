@@ -7,8 +7,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import DiffNezet from "@/components/DiffNezet";
-import { ervenyesDatum } from "@/lib/api/datum";
 import { ApiHiba } from "@/lib/api/kozos";
+import { REST } from "@/lib/api/semak";
 import {
   szakaszTortenetApi,
   type SzakaszTortenetLepes,
@@ -25,13 +25,13 @@ interface Props {
   elott?: string;
 }
 
-// a hossz korlátja a REST-sémáéval egyezik (lib/api/semak-tortenet.ts)
-const HORGONY_MINTA = /^[a-z0-9-]{1,200}$/;
+// az útvonal-paraméterekre ugyanaz a szabály, mint a REST-végpont paramétereire
+const UTVONAL_SEMA = REST.szakasz_tortenet.pick({ horgony: true, elott: true });
 
 /** érvénytelen horgony vagy dátum, ismeretlen jogszabály vagy § → 404; a metaadat és az oldal egyszer tölti be */
 export const tortenetBetolt = cache(
   async (slug: string, horgony: string, elott?: string): Promise<SzakaszTortenetValasz> => {
-    if (!HORGONY_MINTA.test(horgony) || (elott !== undefined && !ervenyesDatum(elott))) notFound();
+    if (!UTVONAL_SEMA.safeParse({ horgony, elott }).success) notFound();
     try {
       return await szakaszTortenetApi({ slug, horgony, elott });
     } catch (e) {

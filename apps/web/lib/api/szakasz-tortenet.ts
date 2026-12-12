@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import {
+  paragrafusFutamok,
   paragrafusHorgony,
   paragrafusKivag,
   szakaszKeres,
@@ -19,19 +20,19 @@ import {
   jegyzekKeres,
   kivonatSor,
   lepesekOsszeallit,
-  paragrafusFutamok,
   szovegForrasok,
-  tortenetLimit,
   type AllapotJegyzek,
   type SzakaszCel,
   type SzakaszKerdes,
 } from "@/lib/szakasz-tortenet";
 import {
   ApiHiba,
+  darabszam,
   diffUrl,
   jogszabalyMeta,
   jogszabalyUrl,
   jogszabalyVagy404,
+  KORLAT,
   korlatozottParhuzam,
   MEGJEGYZES,
   type JogszabalyMeta,
@@ -129,7 +130,7 @@ const allapotJegyzek = unstable_cache(
       cimsoros: szakaszokraBont(md, "\n")
         .filter((s) => s.horgony !== "")
         .map((s): [string, string] => [s.horgony, kivonat(s.szoveg)]),
-      cimsorNelkuli: paragrafusFutamok(md).map((f): [string, string] => [f.paragrafus, kivonat(f.szoveg)]),
+      cimsorNelkuli: [...paragrafusFutamok(md)].map((f): [string, string] => [f.paragrafus, kivonat(f.szoveg)]),
     });
   },
   ["szakasz-tortenet-jegyzek", CACHE_VERZIO],
@@ -156,18 +157,25 @@ const szakaszKivag = unstable_cache(
 );
 
 export async function szakaszTortenetApi(p: SzakaszTortenetParam): Promise<SzakaszTortenetValasz> {
-  if (!p.horgony && !p.paragrafus)
-    throw new ApiHiba(400, "Add meg a `horgony` vagy a `paragrafus` paramétert", "horgony");
-  const szam = p.paragrafus?.trim().match(/^(\d{1,5}(?::\d{1,5})?(?:\/[a-z])?)\.?\s*§?$/i)?.[1];
-  if (!p.horgony && !szam) throw new ApiHiba(400, "Érvénytelen §-szám", "paragrafus");
-  const paragrafus = !p.horgony && szam ? `${szam.toUpperCase()}. §` : undefined;
-  const kerdes: SzakaszKerdes = paragrafus
-    ? { paragrafus, elotag: paragrafusHorgony(paragrafus) }
-    : { horgony: p.horgony };
+  let kerdes: SzakaszKerdes;
+  if (p.horgony) {
+    kerdes = { horgony: p.horgony };
+  } else {
+    if (!p.paragrafus)
+      throw new ApiHiba(400, "Add meg a `horgony` vagy a `paragrafus` paramétert", "horgony");
+    const szam = p.paragrafus.trim().match(/^(\d{1,5}(?::\d{1,5})?(?:\/[a-z])?)\.?\s*§?$/i)?.[1];
+    if (!szam) throw new ApiHiba(400, "Érvénytelen §-szám", "paragrafus");
+    const paragrafus = `${szam.toUpperCase()}. §`;
+    kerdes = { paragrafus, elotag: paragrafusHorgony(paragrafus) };
+  }
 
   const tetel = await jogszabalyVagy404(p.slug);
   const allapotok = await getAllapotokSlug(p.slug);
-  const { vizsgalt, alap, kovetkezoElott } = ablakValaszt(allapotok, tortenetLimit(p.limit), p.elott);
+  const { vizsgalt, alap, kovetkezoElott } = ablakValaszt(
+    allapotok,
+    darabszam(p.limit, KORLAT.tortenetAlap, KORLAT.tortenetMax),
+    p.elott,
+  );
   if (vizsgalt.length === 0) {
     throw new ApiHiba(
       404,
@@ -190,7 +198,8 @@ export async function szakaszTortenetApi(p: SzakaszTortenetParam): Promise<Szaka
   const celTalalat = talalatok[celIndex] ?? null;
   // Teljes szöveg csak tartalomváltozatonként egyszer kell: a változatlan
   // időállapotok a jegyzék kivonatából derülnek ki.
-  const forrasok = szovegForrasok(celTalalat ? kivonatSor(talalatok, celTalalat) : talalatok.map(() => null));
+  // Célpont nélkül minden találat `null`, így a kivonatsor is csupa `null`.
+  const forrasok = szovegForrasok(kivonatSor(talalatok, celTalalat ?? {}));
   const egyedi = [...new Set(forrasok.flatMap((i) => (i === null ? [] : [i])))];
   const kivagasok = new Map<number, Kivagas | null>();
   (await korlatozottParhuzam(egyedi, PARHUZAM, (i) => kivag(sor[i]!.sha, celTalalat!))).forEach((k, n) =>

@@ -6,16 +6,14 @@
 import { createMcpHandler } from "mcp-handler";
 import { z } from "zod";
 import { diffApi } from "@/lib/api/diff";
-import { hatalybalepesApi, HATALYBALEPES_KORLAT } from "@/lib/api/hatalybalepes";
+import { hatalybalepesApi } from "@/lib/api/hatalybalepes";
 import { keresesApi } from "@/lib/api/kereses";
 import { ApiHiba, KORLAT } from "@/lib/api/kozos";
 import { legacyClaimNelkul } from "@/lib/api/mcp-boritek";
 import { MCP } from "@/lib/api/semak";
-import { TORTENET_MCP } from "@/lib/api/semak-tortenet";
 import { szakaszApi } from "@/lib/api/szakasz";
 import { szakaszTortenetApi } from "@/lib/api/szakasz-tortenet";
 import { valtozasokApi } from "@/lib/api/valtozasok";
-import { TORTENET_ALAP, TORTENET_MAX } from "@/lib/szakasz-tortenet";
 
 export const maxDuration = 60;
 
@@ -108,10 +106,10 @@ const handler = createMcpHandler(
         title: "Egy § története",
         description:
           "Egy § minden változása időállapotról időállapotra, legfrissebb elöl: mikor jelent meg, mikor módosult (régi és új szöveggel, soronkénti blokkokkal), mikor került ki a szövegből. " +
-          `Egy hívás legfeljebb ${TORTENET_MAX} időállapotot vizsgál (alap ${TORTENET_ALAP}); a régebbi változásokhoz add vissza a válasz \`kovetkezo_elott\` mezőjét \`elott\`-ként. ` +
+          `Egy hívás legfeljebb ${KORLAT.tortenetMax} időállapotot vizsgál (alap ${KORLAT.tortenetAlap}); a régebbi változásokhoz add vissza a válasz \`kovetkezo_elott\` mezőjét \`elott\`-ként. ` +
           "A történet a horgonyt követi: az átszámozott vagy új című § más horgonyon folytatódik. " +
           "A lépés `modositok` mezője a teljes törvény adott napi módosítóit sorolja fel, ha ismertek.",
-        inputSchema: TORTENET_MCP,
+        inputSchema: MCP.szakasz_tortenet,
         annotations: OLVASO,
       },
       (a) => futtat(() => szakaszTortenetApi(a)),
@@ -124,7 +122,7 @@ const handler = createMcpHandler(
         description:
           "Mi lép hatályba a következő hetekben? A kihirdetett, de még nem hatályos időállapotok a várt hatálybalépés napja szerint, a napi ellenőrzésből. " +
           "Előrejelzés: a dátum ideiglenes, elmozdulhat vagy eltűnhet, és a lista csak a naponta ellenőrzött törvényeket fedi. Az njt egyes tételeknél 3000. évi dátumot ad meg; ezt a GitJog még meg nem határozott hatálybalépésnek tekinti (a GitJog értelmezése, nem az njt közlése), a dátum változatlanul jön. " +
-          `A szöveg és a változás a hatálybalépés után a \`valtozasok\`-ban jelenik meg. Alap ${HATALYBALEPES_KORLAT.alap}, legfeljebb ${HATALYBALEPES_KORLAT.max} tétel.`,
+          `A szöveg és a változás a hatálybalépés után a \`valtozasok\`-ban jelenik meg. Alap ${KORLAT.hatalybalepesAlap}, legfeljebb ${KORLAT.hatalybalepesMax} tétel.`,
         inputSchema: MCP.hatalybalepes,
         annotations: OLVASO,
       },

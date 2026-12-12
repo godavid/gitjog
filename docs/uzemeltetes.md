@@ -613,11 +613,10 @@ művelet, kulcs nélkül, ugyanabban a Next appban (az első négy 2026-09-16 ó
   nem szerepel, de a legutolsó szövegben igen, a lap üres, és a `kovetkezo_elott` tovább
   lapoz (így érhető el a kikerült, majd ismét megjelent § korábbi története). A lapozás
   ilyenkor az első időállapotig üres lapokat is adhat.
-- **Sémák:** a `hatalybalepes` sémái a `lib/api/semak.ts` jegyzékében is szerepelnek
-  (`MCP`, `REST`, `LEIRAS.hatalybalepes`), a definíció a `semak-hatalybalepes.ts`-ben él. A
-  `szakasz_tortenet` sémáit az MCP- és az OpenAPI-route közvetlenül a
-  `semak-tortenet.ts`-ből importálja: az a modul a `semak.ts` `LEIRAS`-át használja, a
-  visszaimport körkörös lenne.
+- **Sémák és korlátok:** minden művelet paraméter-sémája a `lib/api/semak.ts`-ben él
+  (`MCP.szakasz_tortenet`, `REST.hatalybalepes` stb., a leírások a `LEIRAS`-ban), a
+  darabszám-korlátok a `lib/api/kozos.ts` `KORLAT`-jában. A § történetének oldala az
+  útvonal-paramétereit is a `REST.szakasz_tortenet` sémájával ellenőrzi.
 - **Hivatkozás-linkek:** a jogszabály-oldal (`app/jogszabaly/[slug]/page.tsx`) az
   `mdRender()`-nek feloldót ad (`hivatkozasFeloldo()`, `lib/hivatkozas-feloldas.ts`), amely
   renderenként egyszer épül a jogszabálylistából és a szöveg saját §-horgonyaiból. A

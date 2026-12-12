@@ -4,6 +4,7 @@
 
 import { getAllapotokSlug, getJogszabalyok } from "@/lib/adat";
 import { datumSzoveg } from "@/lib/datum";
+import { esc } from "@/lib/md";
 import { modositoSzoveg } from "@/lib/modositok";
 import { OLDAL_URL } from "@/lib/sitemap";
 
@@ -11,14 +12,6 @@ export const dynamic = "force-static";
 export const revalidate = 21600;
 
 const DARAB = 50;
-
-function esc(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
 
 export async function GET(_keres: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

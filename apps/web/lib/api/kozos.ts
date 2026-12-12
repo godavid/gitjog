@@ -29,7 +29,17 @@ export const KORLAT = {
   valtozasSzoveg: 1_500,
   /** act-szintű találatnál a bevezető részlet hossza */
   bevezeto: 600,
+  /** a `szakasz_tortenet` egy hívásban ennyi időállapotot vizsgál: a 2 MB-os forrásszövegek miatt kemény korlát */
+  tortenetAlap: 12,
+  tortenetMax: 24,
+  hatalybalepesAlap: 50,
+  hatalybalepesMax: 200,
 } as const;
+
+/** a kért darabszám az [1, max] tartományban; kérés nélkül az alapérték */
+export function darabszam(limit: number | undefined, alap: number, max: number): number {
+  return Math.min(Math.max(limit ?? alap, 1), max);
+}
 
 export const MEGJEGYZES =
   "Nem hiteles jogforrás — a hiteles szöveg az njt.jog.gov.hu-n és a Magyar Közlönyben van. " +
@@ -51,9 +61,6 @@ export function csonkol(szoveg: string, max: number): { szoveg: string; csonkolt
   const vagas = szoveg.lastIndexOf(" ", max);
   return { szoveg: `${szoveg.slice(0, vagas > max / 2 ? vagas : max)} […]`, csonkolt: true };
 }
-
-// a normalizáló a hivatkozás-feloldóval együtt él; innen csak továbbadjuk
-export { normalizal } from "@/lib/hivatkozas-feloldas";
 
 export async function jogszabalyTerkep(): Promise<Map<string, JogszabalyTetel>> {
   const lista = await getJogszabalyok();

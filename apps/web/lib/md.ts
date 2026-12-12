@@ -13,7 +13,8 @@
 
 import { hivatkozasokKeres, horgonyId, type Hivatkozas } from "@gitjog/szoveg";
 
-function esc(s: string): string {
+/** entitás-escape szövegcsomóponthoz és attribútum-értékhez; az RSS-feedek is ezt használják */
+export function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 

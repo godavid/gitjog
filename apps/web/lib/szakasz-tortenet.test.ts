@@ -8,24 +8,13 @@ import {
   jegyzekKeres,
   kivonatSor,
   lepesekOsszeallit,
-  paragrafusFutamok,
   szovegForrasok,
-  TORTENET_ALAP,
-  TORTENET_MAX,
-  tortenetLimit,
 } from "./szakasz-tortenet.ts";
 
 const ALLAPOTOK = ["2020-01-01", "2021-01-01", "2022-01-01", "2023-01-01", "2024-01-01"].map(
   (datum) => ({ datum }),
 );
 const datumok = (lista: { datum: string }[]) => lista.map((a) => a.datum);
-
-test("tortenetLimit: alapérték, alsó és felső korlát", () => {
-  assert.equal(tortenetLimit(), TORTENET_ALAP);
-  assert.equal(tortenetLimit(5), 5);
-  assert.equal(tortenetLimit(0), 1);
-  assert.equal(tortenetLimit(1000), TORTENET_MAX);
-});
 
 test("ablak `elott` nélkül: az utolsó `limit` időállapot, egy régebbi alappal", () => {
   const a = ablakValaszt(ALLAPOTOK, 2);
@@ -150,31 +139,6 @@ test("jegyzék: §-számra a címsoros szakasz nyer (előtag, első találat), u
     kivonat: "k5",
   });
   assert.equal(jegyzekKeres(JEGYZEK, { paragrafus: "1. §", elotag: "1-sz" }), null);
-});
-
-test("címsor nélküli §-futamok: headingig vagy a következő §-ig, az első előfordulás nyer", () => {
-  const md = [
-    "# Törvény",
-    "## Alcím",
-    "bevezető sor",
-    "1. § (1) Első.",
-    "",
-    "(2) Második.",
-    "2/A. § Kettő per a.",
-    "### 3. § [Címsoros]",
-    "törzs",
-    "6:4. § Hat.",
-    "folytatás",
-    "1. § Másodpéldány.",
-    "ez már nem tartozik sehová",
-    "10. §-ban foglaltak szerint",
-  ].join("\n");
-  assert.deepEqual(paragrafusFutamok(md), [
-    { paragrafus: "1. §", szoveg: "1. § (1) Első.\n(2) Második." },
-    { paragrafus: "2/A. §", szoveg: "2/A. § Kettő per a." },
-    { paragrafus: "6:4. §", szoveg: "6:4. § Hat.\nfolytatás" },
-  ]);
-  assert.deepEqual(paragrafusFutamok("#### 6:272. § [Megbízás]\nszöveg"), []);
 });
 
 test("kivonatsor: a hiányzó vagy más azonosítón álló § `null`", () => {
