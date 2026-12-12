@@ -3,13 +3,15 @@
 // pipe-táblák. A #### headingek horgony-id-t kapnak (§-mélylinkek).
 //
 // XSS-invariáns: MINDEN szövegcsomópont esc()-en megy át (entitás-escape),
-// és az egyetlen generált attribútum-érték (horgony-id) [a-z0-9-]-re szűrt —
-// ellenséges markdown-bemenet sem tud tag-et vagy attribútumot injektálni.
+// és a generált attribútum-értékek (horgony-id, hivatkozás-href) [a-z0-9-]-re
+// szűrtek — ellenséges markdown-bemenet sem tud tag-et vagy attribútumot
+// injektálni. A hivatkozás-feloldó (`feloldo` opció) a md.ts számára NEM
+// megbízható bemenet: a visszaadott `slug`-ot és `horgony`-t itt ellenőrizzük.
 // Ezt az invariánst minden módosításnál tartsd fenn.
-// INVARIANT: a packages/szoveg/test/md-xss.test.ts őrzi (ellenséges bemenet,
-// horgony-id karakterkészlet, kibocsátott tag-készlet).
+// INVARIANT: a packages/szoveg/test/md-xss.test.ts őrzi (ellenséges bemenet és
+// feloldó, horgony-id és href karakterkészlet, kibocsátott tag-készlet).
 
-import { horgonyId } from "@gitjog/szoveg";
+import { hivatkozasokKeres, horgonyId, type Hivatkozas } from "@gitjog/szoveg";
 
 function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -25,7 +27,57 @@ export interface Szakaszjegyzek {
   szint: 2 | 3 | 4;
 }
 
-export function mdRender(md: string): { html: string; jegyzek: Szakaszjegyzek[] } {
+/**
+ * `horgony`: ugyanazon jogszabály §-a; `slug`: másik jogszabály oldala.
+ * Ikerpárja a lib/hivatkozas-feloldas.ts `HivatkozasCel`-je (a md.ts csak a
+ * @gitjog/szoveg-ből importálhat, ezért él itt másolat): a kettőt együtt módosítsd.
+ */
+export interface HivatkozasCel {
+  slug?: string;
+  horgony?: string;
+}
+
+export interface MdRenderOpciok {
+  /** hivatkozás → link-cél; `null` vagy érvénytelen cél esetén nincs link */
+  feloldo?: (h: Hivatkozas) => HivatkozasCel | null;
+}
+
+const BIZTONSAGOS_AZONOSITO = /^[a-z0-9-]+$/;
+
+/** A feloldó eredményéből href; csak [a-z0-9-] slug vagy horgony ad linket. */
+function hivatkozasHref(cel: HivatkozasCel | null): string | null {
+  if (!cel) return null;
+  if (cel.slug !== undefined) {
+    return typeof cel.slug === "string" && BIZTONSAGOS_AZONOSITO.test(cel.slug)
+      ? `/jogszabaly/${cel.slug}`
+      : null;
+  }
+  return typeof cel.horgony === "string" && BIZTONSAGOS_AZONOSITO.test(cel.horgony)
+    ? `#${cel.horgony}`
+    : null;
+}
+
+export function mdRender(
+  md: string,
+  opciok?: MdRenderOpciok,
+): { html: string; jegyzek: Szakaszjegyzek[] } {
+  const feloldo = opciok?.feloldo;
+  // Bekezdés, listaelem és táblacella szövege: feloldó nélkül egyetlen esc(),
+  // feloldóval a feloldott hivatkozások linkek, a többi darab esc()-en megy át.
+  const szoveg = (s: string): string => {
+    if (!feloldo) return esc(s);
+    let html = "";
+    let poz = 0;
+    for (const t of hivatkozasokKeres(s)) {
+      // a szövegcsomópont elején álló csupasz § a szakasz saját címkéje, nem hivatkozás
+      if (t.kezdet === 0 && !t.hivatkozas.documentId && !t.hivatkozas.rovidites) continue;
+      const href = hivatkozasHref(feloldo(t.hivatkozas));
+      if (!href) continue;
+      html += `${esc(s.slice(poz, t.kezdet))}<a class="hivatkozas" href="${href}">${esc(s.slice(t.kezdet, t.veg))}</a>`;
+      poz = t.veg;
+    }
+    return html + esc(s.slice(poz));
+  };
   const sorok = md.split("\n");
   const ki: string[] = [];
   const jegyzek: Szakaszjegyzek[] = [];
@@ -94,7 +146,7 @@ export function mdRender(md: string): { html: string; jegyzek: Szakaszjegyzek[] 
         .split(" | ")
         .map((c) => c.replace(/\\\|/g, "|").trim());
       const tag = tablaSor === 0 ? "th" : "td";
-      ki.push(`<tr>${cellak.map((c) => `<${tag}>${esc(c)}</${tag}>`).join("")}</tr>`);
+      ki.push(`<tr>${cellak.map((c) => `<${tag}>${szoveg(c)}</${tag}>`).join("")}</tr>`);
       tablaSor++;
       continue;
     }
@@ -110,7 +162,7 @@ export function mdRender(md: string): { html: string; jegyzek: Szakaszjegyzek[] 
         ki.push("<ul>");
         listaSzint = 2;
       }
-      ki.push(`<li>${esc(alpont[1]!)}</li>`);
+      ki.push(`<li>${szoveg(alpont[1]!)}</li>`);
       continue;
     }
     const pont = sor.match(/^- (.+)$/);
@@ -121,13 +173,13 @@ export function mdRender(md: string): { html: string; jegyzek: Szakaszjegyzek[] 
         ki.push("<ul>");
         listaSzint = 1;
       }
-      ki.push(`<li>${esc(pont[1]!)}</li>`);
+      ki.push(`<li>${szoveg(pont[1]!)}</li>`);
       continue;
     }
 
     listaZar(0);
     tablaZar();
-    ki.push(`<p>${esc(sor)}</p>`);
+    ki.push(`<p>${szoveg(sor)}</p>`);
   }
   listaZar(0);
   tablaZar();
