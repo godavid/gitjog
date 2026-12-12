@@ -23,12 +23,11 @@ export interface Idoallapot {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/**
- * Az njt üres verziólistát adott: a jogszabálynak nincs konszolidált szövege.
- * Külön típus, mert a hívónak ezt meg kell különböztetnie a hálózati hibától —
- * az előbbi tartós tény (réteg-besorolás), az utóbbi átmeneti zaj.
- */
+/** Az njt üres verziólistát adott. A korábbi besorolást a hívó ellenőrzi. */
 export class UresVerziolistaHiba extends Error {}
+
+/** Néhány régi, szöveg nélküli törvényre az njt {}-t küld (pl. 1988-14-00-00). */
+export class HianyzoVerziolistaHiba extends UresVerziolistaHiba {}
 
 let utolsoKeres = 0;
 const BACKOFF_MS = [2_000, 8_000, 30_000];
@@ -80,7 +79,16 @@ async function cacheIr(relPath: string, tartalom: string): Promise<void> {
 }
 
 /** Az njt ISO-timestampje ("2026-12-09T00:00:00+01:00") már magyar helyi idő → a dátumrész a helyes nap. */
-function napra(iso: string): string {
+function napra(iso: unknown): string {
+  if (
+    typeof iso !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(iso) ||
+    !Number.isFinite(Date.parse(iso)) ||
+    // A Date.parse a február 30-át márciusra görgetné.
+    new Date(iso.slice(0, 10)).toISOString().slice(0, 10) !== iso.slice(0, 10)
+  ) {
+    throw new Error("Érvénytelen hatálydátum az njt verziólistájában");
+  }
   return iso.slice(0, 10);
 }
 
@@ -125,27 +133,46 @@ export async function getIdoallapotok(
   opts: { fresh?: boolean } = {},
 ): Promise<Idoallapot[]> {
   const cacheUt = join(documentId, "versions.json");
-  let nyers = opts.fresh ? null : await cacheOlvas(cacheUt);
-  if (nyers === null) {
-    nyers = await njtFetch("/ajax/collectAllDocumentVersion.json", { documentId });
-    await cacheIr(cacheUt, nyers);
+  const cachelt = opts.fresh ? null : await cacheOlvas(cacheUt);
+  const nyers = cachelt ?? await njtFetch("/ajax/collectAllDocumentVersion.json", { documentId });
+  const valasz: unknown = JSON.parse(nyers);
+  if (!valasz || typeof valasz !== "object" || Array.isArray(valasz)) {
+    throw new Error(`Hibás njt-válasz: ${documentId}`);
   }
-  const valasz = JSON.parse(nyers) as {
-    data?: { version: number; comingIntoForce: string; expiresOn: string | null; current?: boolean }[];
-  };
-  if (!valasz.data || valasz.data.length === 0) {
+  if (Object.keys(valasz).length === 0) {
+    throw new HianyzoVerziolistaHiba(`Hiányzó verziólista: ${documentId}`);
+  }
+  if (!("data" in valasz) || !Array.isArray(valasz.data)) {
+    throw new Error(`Hibás njt-verziólista: ${documentId}`);
+  }
+  if (valasz.data.length === 0) {
+    // A backfillben eltesszük az üres listát, a napi frissítéskor viszont
+    // egy váratlan üres válasz ne írja felül az utolsó jó listát.
+    if (cachelt === null && !opts.fresh) await cacheIr(cacheUt, nyers);
     throw new UresVerziolistaHiba(
       `Üres verziólista: ${documentId} — rossz documentId vagy njt-változás?`,
     );
   }
-  return valasz.data
-    .map((v) => ({
+  const allapotok = valasz.data.map((v: unknown): Idoallapot => {
+    if (
+      !v || typeof v !== "object" ||
+      !("version" in v) || typeof v.version !== "number" || !Number.isSafeInteger(v.version) || v.version < 0 ||
+      !("comingIntoForce" in v) || !("expiresOn" in v) ||
+      ("current" in v && typeof v.current !== "boolean")
+    ) {
+      throw new Error(`Hibás njt-időállapot: ${documentId}`);
+    }
+    return {
       version: v.version,
       hatalyba: napra(v.comingIntoForce),
-      hatalyatVeszti: v.expiresOn ? napra(v.expiresOn) : null,
-      current: v.current === true,
-    }))
-    .sort((a, b) => (a.hatalyba < b.hatalyba ? -1 : a.hatalyba > b.hatalyba ? 1 : a.version - b.version));
+      hatalyatVeszti: v.expiresOn === null ? null : napra(v.expiresOn),
+      current: "current" in v && v.current === true,
+    };
+  });
+  if (cachelt === null) await cacheIr(cacheUt, nyers);
+  return allapotok.sort((a, b) =>
+    a.hatalyba < b.hatalyba ? -1 : a.hatalyba > b.hatalyba ? 1 : a.version - b.version,
+  );
 }
 
 /** Egy időállapot teljes njt-HTML-je (szerver oldali render), lemez-cache-sel. */

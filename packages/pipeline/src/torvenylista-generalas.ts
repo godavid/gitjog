@@ -1,5 +1,7 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { arabbolRomai } from "@gitjog/szoveg";
+import { NJT_BASE, type Jogszabaly } from "./config.js";
 
 export interface TorvenyBejegyzes {
   documentId: string;
@@ -48,34 +50,71 @@ export const KIEMELT_SLUGOK: Readonly<Record<string, string>> = {
   "2003-125-00-00": "2003-evi-cxxv-torveny-ebktv",
 };
 
-const LOC_MINTA = /<loc>([^<]+)<\/loc>/g;
-const TORVENY_MINTA = /\/jogszabaly\/(\d{4})-(\d+)-00-00$/;
+const LOC_MINTA = /<loc>\s*(https?:\/\/[^/<\s]+)\/jogszabaly\/([^<\s]+)\s*<\/loc>/g;
+const TORVENY_MINTA = /^([1-9]\d{3})-([1-9]\d{0,3})-00-00$/;
+
+/** A slug csak kanonikus NJT-azonosítóból készülhet. */
+export function torvenyBejegyzes(documentId: string): TorvenyBejegyzes | undefined {
+  const m = typeof documentId === "string" && documentId.match(TORVENY_MINTA);
+  if (!m || Number(m[2]) > 3999) return;
+  const romai = arabbolRomai(Number(m[2]));
+  const slug = KIEMELT_SLUGOK[documentId] ?? `${m[1]}-evi-${romai.toLowerCase()}-torveny`;
+  return { documentId, slug, megjeloles: `${m[1]}. évi ${romai}. törvény` };
+}
 
 /** Sitemap XML szövegből törvénylista-bejegyzések (dedup + rendezés). */
-export function generalas(xml: string): TorvenyBejegyzes[] {
+export function generalas(xml: string, forras?: string): TorvenyBejegyzes[] {
   const bejegyzesek = new Map<string, TorvenyBejegyzes>();
   for (const talalat of xml.matchAll(LOC_MINTA)) {
-    const url = talalat[1]!.trim();
-    const m = url.match(TORVENY_MINTA);
-    if (!m) continue;
-    const evStr = m[1]!;
-    const szamStr = m[2]!;
-    const ev = Number(evStr);
-    const szam = Number(szamStr);
-    const documentId = `${evStr}-${szamStr}-00-00`;
-    if (bejegyzesek.has(documentId)) continue;
-    const romai = arabbolRomai(szam);
-    const slug =
-      KIEMELT_SLUGOK[documentId] ??
-      `${ev}-evi-${romai.toLowerCase()}-torveny`;
-    const megjeloles = `${ev}. évi ${romai}. törvény`;
-    bejegyzesek.set(documentId, { documentId, slug, megjeloles });
+    if (forras && talalat[1] !== forras) continue;
+    const t = torvenyBejegyzes(talalat[2]!);
+    if (t) bejegyzesek.set(t.documentId, t);
   }
   return [...bejegyzesek.values()].sort((a, b) => {
     const pa = a.documentId.split("-");
     const pb = b.documentId.split("-");
     return Number(pa[0]) - Number(pb[0]) || Number(pa[1]) - Number(pb[1]);
   });
+}
+
+/** A sitemapból eltűnő törvények is maradjanak ellenőrzésben. */
+export function napiLista(alap: Jogszabaly[], ismertIdk: string[], xml?: string): Jogszabaly[] {
+  const lista = new Map(alap.map((j) => [j.documentId, j]));
+  for (const id of ismertIdk) {
+    if (lista.has(id)) continue;
+    const t = torvenyBejegyzes(id);
+    if (!t) throw new Error("Érvénytelen törvényazonosító az adat-repóban.");
+    lista.set(id, { ...t, cim: "" });
+  }
+  if (xml !== undefined) {
+    const friss = generalas(xml, NJT_BASE);
+    // 2026 decemberében az 5585 alapból 4338 szerepel a teljes sitemapban.
+    const ismert = friss.filter((t) => lista.has(t.documentId)).length;
+    if (!/<urlset[\s>]/.test(xml) || !xml.trimEnd().endsWith("</urlset>") || ismert < 4000) {
+      throw new Error(`Hiányos NJT-sitemap (${ismert} ismert törvény).`);
+    }
+    for (const t of friss) {
+      if (!lista.has(t.documentId)) lista.set(t.documentId, { ...t, cim: "" });
+    }
+  }
+  return [...lista.values()];
+}
+
+/** Az index újraépítésekor az új, még csak a napi deltában látott törvények is kellenek.
+ * A meta.json a forrás, mert a javítandó központi index maga is hiányos lehet. */
+export function indexLista(alap: Jogszabaly[], adatRepoDir: string): Jogszabaly[] {
+  const ismert = new Set(alap.map((j) => j.slug));
+  const konyvtar = join(adatRepoDir, "jogszabalyok");
+  const ujIdk: string[] = [];
+  for (const d of readdirSync(konyvtar, { withFileTypes: true })) {
+    if (!d.isDirectory() || ismert.has(d.name)) continue;
+    const { documentId } = JSON.parse(readFileSync(join(konyvtar, d.name, "meta.json"), "utf8"));
+    if (torvenyBejegyzes(documentId)?.slug !== d.name) {
+      throw new Error(`A könyvtár és a törvényazonosító eltér: ${d.name}`);
+    }
+    ujIdk.push(documentId);
+  }
+  return napiLista(alap, ujIdk);
 }
 
 function main(): void {

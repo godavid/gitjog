@@ -1,9 +1,6 @@
 // Napi delta: az adat-repo meglévő állapotához képest új, MA már hatályos
-// időállapotok letöltése, commitolása és pusholása. Idempotens: ha nincs új
-// állapot, nem hoz létre commitot. GitHub Actionsben fut (lásd az adat-repo
-// .github/workflows/napi-delta.yml-jét), de lokálisan is futtatható.
-//
-// Hiba esetén: SEMMIT nem commitol, riaszt (GitHub Issue) és 1-es kóddal lép ki.
+// időállapotok letöltése, commitolása és pusholása. A naponta frissülő
+// ellenőrzési jelentés nem módosítja a jogszabályokat és a felvételi naplót.
 
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -14,7 +11,7 @@ import {
   getTeljesSnapshot,
   maiNapBudapest,
   napiGyoztesek,
-  UresVerziolistaHiba,
+  njtFetch,
   type Idoallapot,
 } from "./crawl.js";
 import {
@@ -26,6 +23,10 @@ import {
   RETEG_FAJL,
   type RetegTerkep,
 } from "./enumeralas.js";
+import {
+  ellenorzottLista, elorejelzes, elozoJelentes, esedekesDatumok, FRISSESSEG_FAJL, hianyok, hibaFelvetel,
+  napiForras, potlasKivalasztas, type Frissesseg,
+} from "./frissesseg.js";
 import { markdownGeneralas } from "./normalize.js";
 import { megjelolesIllesztes, parsolSnapshot } from "./parse.js";
 import { naploIras, type FelvetelTetel } from "./felvetel.js";
@@ -34,6 +35,7 @@ import {
   elozmenySzoveg,
   type Elozmeny,
   helyreallitasKell,
+  igazoltRovidules,
   modositoBlokkValtozas,
   modositoTorveny,
   regebbiAllapot,
@@ -80,13 +82,6 @@ const anomaliaOk = new Set(
  */
 const MAX_GYANUS_UJ = 50;
 
-/**
- * Ennyi sikertelen verziólista-kérésig (a retry+backoff kimerülése UTÁN) nem
- * riasztunk: egy-két kiesés az njt normál üzemi zaja. Fölötte viszont
- * kimaradásra vagy blokkolásra gyanakszunk, és inkább leállunk.
- */
-const MAX_HALOZATI_HIBA = 20;
-
 interface UjEsemeny {
   js: Jogszabaly;
   allapot: Idoallapot;
@@ -101,8 +96,26 @@ interface Helyreallitas {
   utolso: IndexAllapot;
 }
 
-async function retegTerkepMentes(terkep: RetegTerkep): Promise<void> {
+async function ellenorzesMentese(terkep: RetegTerkep, jelentes: Frissesseg): Promise<void> {
   await fajlIras(RETEG_FAJL, retegTerkepJson(terkep));
+  await fajlIras(FRISSESSEG_FAJL, JSON.stringify(jelentes, null, 2) + "\n");
+}
+
+async function frissessegJelzese(j: Frissesseg, bekerult: FelvetelTetel[]): Promise<void> {
+  for (const { slug, datum } of bekerult) {
+    if (datum < j.nap) {
+      console.warn(`::warning::Utólagos felvétel: ${slug}, hatálynap: ${datum}, ellenőrzési nap: ${j.nap}.`);
+    }
+  }
+  const hibak = hianyok(j);
+  if (!hibak.length) return;
+  const uzenet = [`A ${j.nap} napi ellenőrzés hiányos.`, ...hibak,
+    "A következő futás újrapróbálja. Az aktuális lista: index/frissesseg.json."].join("\n\n");
+  console.warn("::warning::" + hibak.join(" "));
+  // A terjedelem-őrnek önálló riasztása van.
+  if (!j.sitemapRendben || j.sikertelen.length || j.potlando.length || j.eltunt.length) {
+    await riaszt("Hiányos napi ellenőrzés", uzenet);
+  }
 }
 
 /**
@@ -122,6 +135,10 @@ function bekerultEsemeny(e: UjEsemeny): boolean {
   return bekerultAllapot(e.allapot.hatalyba, anomaliak.get(e.js.slug)?.datum);
 }
 
+async function listaIndexOlvas(): Promise<IndexTetel[]> {
+  return JSON.parse(await readFile(join(ADAT_REPO_DIR, "index", "jogszabalyok.json"), "utf8"));
+}
+
 async function fut(): Promise<void> {
   if (!existsSync(join(ADAT_REPO_DIR, "index", "allapotok.json"))) {
     throw new Error(`Nem adat-repo: ${ADAT_REPO_DIR} (hiányzó index/allapotok.json)`);
@@ -138,10 +155,35 @@ async function fut(): Promise<void> {
 
   // 1. friss verziólisták + új állapotok kigyűjtése — csak a ma esedékes
   // jogszabályokra (réteges enumerálás, lásd enumeralas.ts)
-  const jogszabalyok = await teljesJogszabalyLista();
+  const alap = await teljesJogszabalyLista();
+  const eddigiLista = await listaIndexOlvas();
   const retegTerkep = await retegTerkepOlvas(ADAT_REPO_DIR);
   const vanTerkep = Object.keys(retegTerkep).length > 0;
-  const maiak = maiHalmaz(jogszabalyok, retegTerkep, ma);
+  const elozo = await elozoJelentes(ADAT_REPO_DIR);
+  const ujra = elozo ? [...elozo.sikertelen, ...elozo.potlando, ...elozo.anomaliak,
+    ...elozo.eltunt.map((e) => e.split("@")[0]!),
+    ...Object.keys(elozo.elorejelzes)] : [];
+  const ismertIdk = [...Object.keys(retegTerkep), ...eddigiLista.map((t) => t.documentId), ...ujra];
+  const { lista: jogszabalyok, sitemapRendben } = await napiForras(
+    alap, ismertIdk, () => njtFetch("/sitemap.xml"),
+  );
+  // Az újrapróbálás nem változtathatja meg a keresőindex hatályossági besorolását.
+  const utemezes = { ...retegTerkep };
+  for (const id of ujra) utemezes[id] = "aktiv";
+  const maiak = maiHalmaz(jogszabalyok, utemezes, ma);
+  const jelentes: Frissesseg = {
+    nap: ma, sitemapRendben, esedekes: maiak.length,
+    sikertelen: [], potlando: [], anomaliak: [], eltunt: [], elorejelzes: {},
+  };
+  const ures = new Set<string>();
+  const kihagyottUt = join(ADAT_REPO_DIR, "index", "kihagyottak.json");
+  if (existsSync(kihagyottUt)) {
+    const lista: KihagyottTetel[] = JSON.parse(await readFile(kihagyottUt, "utf8"));
+    // Hálózati hiba és kizárólag jövőbeli állapot is kerülhet a kihagyottak közé.
+    for (const t of lista) {
+      if (t.ok.startsWith("Üres verziólista: ")) ures.add(t.documentId);
+    }
+  }
   console.log(
     `Enumerálás: ${maiak.length}/${jogszabalyok.length} jogszabály esedékes ma` +
       (vanTerkep
@@ -149,27 +191,31 @@ async function fut(): Promise<void> {
         : " — nincs réteg-térkép, teljes végigjárás"),
   );
 
-  const ujak: UjEsemeny[] = [];
+  let ujak: UjEsemeny[] = [];
   const helyreallitasok = new Map<string, Helyreallitas>();
-  let halozatiHiba = 0;
   for (const js of maiak) {
     const ismertAllapotok = ismertNyers[js.slug] ?? [];
     const ismertek = new Set(ismertAllapotok.map((a) => a.datum));
+    const id = js.documentId;
+    const vart = elozo?.elorejelzes[id] ?? [];
+    const esedekes = esedekesDatumok(elozo, id, ma);
+    const ismertenUres = !ismertek.size && !vart.length && !esedekes.length &&
+      (retegTerkep[id] === "nincs-szoveg" || (retegTerkep[id] == null && ures.has(id)));
     let mind;
     try {
-      mind = await getIdoallapotok(js.documentId, { fresh: true });
+      const lista = await ellenorzottLista(() => getIdoallapotok(id, { fresh: true }), ismertenUres, esedekes);
+      mind = lista.mind;
+      for (const datum of lista.eltunt) jelentes.eltunt.push(`${id}@${datum}`);
     } catch (e) {
-      if (e instanceof UresVerziolistaHiba) {
-        // nincs konszolidált szöveg (kihagyottak-listás jogszabály) — tartós tény
-        retegTerkep[js.documentId] = "nincs-szoveg";
-        continue;
-      }
-      // átmeneti njt-hiba a retry+backoff kimerülése után: a réteget NEM
-      // írjuk át, mert egy téves besorolás napokra kiejtené a napi körből
-      halozatiHiba++;
+      console.error(`[verziólista] ${id}: ${String(e)}`);
+      hibaFelvetel(jelentes, id);
+      if (vart.length) jelentes.elorejelzes[id] = vart;
+      if (elozo) jelentes.eltunt.push(...elozo.eltunt.filter((e) => e.startsWith(id + "@")));
       continue;
     }
-    retegTerkep[js.documentId] = retegBesorolas(mind, ma);
+    retegTerkep[id] = retegBesorolas(mind, ma);
+    const jovobeli = elorejelzes(mind, vart, ma);
+    if (jovobeli.length) jelentes.elorejelzes[id] = jovobeli;
     // ugyanaz a napi-győztes logika, mint a backfillben (0 napot élt állapot veszít)
     for (const a of napiGyoztesek(mind.filter((x) => x.hatalyba <= ma))) {
       if (ismertek.has(a.hatalyba)) continue;
@@ -185,36 +231,38 @@ async function fut(): Promise<void> {
       }
     }
   }
-  if (halozatiHiba > MAX_HALOZATI_HIBA) {
-    throw new Error(
-      `${halozatiHiba} verziólista-kérés hiúsult meg ${maiak.length}-ből — njt-kimaradás vagy blokkolás? Nem commitolok.`,
-    );
-  }
-  if (halozatiHiba > 0) {
-    console.log(`(${halozatiHiba} verziólista nem jött le — a következő futás újrapróbálja)`);
-  }
-
-  if (ujak.length === 0) {
-    // a réteg-térkép akkor is változhatott, ha nincs új időállapot
-    await retegTerkepMentes(retegTerkep);
-    if (await commit("Enumerálás-térkép frissítés")) {
-      console.log(`Enumerálás-térkép frissítve (${retegOsszefoglalo(retegTerkep)}).`);
-      if (push) await pushRebase();
+  // Az újonnan felfedezett törvények pótlása ne szorítsa ki a napi változásokat.
+  // Az alaplistában vagy az indexben már szereplő tételekre a teljes őr érvényes.
+  const korabbi = new Set([...alap, ...eddigiLista].map((t) => t.documentId));
+  const darabok = new Map<string, number>();
+  for (const { js } of ujak) {
+    if (!korabbi.has(js.documentId)) {
+      darabok.set(js.documentId, (darabok.get(js.documentId) ?? 0) + 1);
     }
-    console.log("Nincs új hatályos időállapot — nincs teendő.");
-    return;
   }
   const gyanus = szetcsuszasGyanu(
-    ujak.map((u) => ({
+    ujak.filter((u) => korabbi.has(u.js.documentId)).map((u) => ({
       datum: u.allapot.hatalyba,
       vanElozmeny: (ismertNyers[u.js.slug] ?? []).length > 0,
-    })),
-    ma,
+    })), ma,
   );
   if (gyanus > MAX_GYANUS_UJ) {
     throw new Error(
       `Gyanúsan sok (${gyanus}/${ujak.length}) régi vagy előzmény nélküli új állapot — config/repo szétcsúszás? Nem commitolok.`,
     );
+  }
+  jelentes.potlando = potlasKivalasztas(darabok, MAX_GYANUS_UJ - gyanus);
+  ujak = ujak.filter((u) => !jelentes.potlando.includes(u.js.documentId));
+
+  if (ujak.length === 0) {
+    await ellenorzesMentese(retegTerkep, jelentes);
+    if (await commit("Napi ellenőrzés (frissesség, enumerálás)")) {
+      console.log(`Enumerálás-térkép frissítve (${retegOsszefoglalo(retegTerkep)}).`);
+      if (push) await pushRebase();
+    }
+    await frissessegJelzese(jelentes, []);
+    if (!hianyok(jelentes).length) console.log("Nincs új hatályos időállapot.");
+    return;
   }
 
   const esemenyek = ujak.sort((a, b) =>
@@ -273,7 +321,9 @@ async function fut(): Promise<void> {
         async () => (existsSync(szovegUt) ? readFile(szovegUt, "utf8") : undefined),
       );
       if (regi !== undefined) {
-        if (anomaliaOk.has(js.slug)) {
+        if (igazoltRovidules(js.documentId, allapot.version, datum, md)) {
+          console.log(`[igazolt rövidülés] ${js.slug} ${datum} — a teljes szöveg SHA-256 lenyomata egyezik.`);
+        } else if (anomaliaOk.has(js.slug)) {
           console.warn(
             `[terjedelem-őr átengedve: --anomalia-ok] ${js.slug}: ${regi.length} → ${md.length} kar`,
           );
@@ -374,10 +424,8 @@ async function fut(): Promise<void> {
       if (sha) naploTetelek.push({ slug, datum: e.allapot.hatalyba, sha });
     }
   }
-  // vadonatúj jogszabály (pl. friss kihirdetés) bekerül a listaindexbe is
-  const listaIndex = JSON.parse(
-    await readFile(join(ADAT_REPO_DIR, "index", "jogszabalyok.json"), "utf8"),
-  ) as IndexTetel[];
+  // Az állapotok pusha közben a rebase más törvényeket is behozhatott.
+  const listaIndex = await listaIndexOlvas();
   const listaSlugok = new Set(listaIndex.map((t) => t.slug));
   for (const { js } of bekerult) {
     if (listaSlugok.has(js.slug)) continue;
@@ -397,7 +445,8 @@ async function fut(): Promise<void> {
   await fajlIras("index/jogszabalyok.json", JSON.stringify(listaIndex, null, 2) + "\n");
   await fajlIras("index/allapotok.json", JSON.stringify(allapotIndex, null, 2) + "\n");
   await kihagyottakTisztitas(listaIndex);
-  await retegTerkepMentes(retegTerkep);
+  jelentes.anomaliak = [...new Set(esemenyek.filter((e) => anomaliak.has(e.js.slug)).map((e) => e.js.documentId))];
+  await ellenorzesMentese(retegTerkep, jelentes);
   await naploIras(new Date(), naploTetelek);
   await fajlIras("AGENTS.md", AGENTS_MD);
   await commit("Index frissítés (allapotok.json, enumeralas.json, felvételi napló)");
@@ -420,6 +469,7 @@ async function fut(): Promise<void> {
     console.log("Push KÉSZ.");
   }
 
+  await frissessegJelzese(jelentes, naploTetelek);
   await keresoIndexSzinkron(valtozottSlugok, listaIndex, retegTerkep);
 
   if (anomaliak.size > 0) {
@@ -506,7 +556,7 @@ try {
   console.error(uzenet);
   await riaszt(
     "Napi delta hiba — kézi beavatkozás kell",
-    `A napi delta-futás hibával állt le, adat NEM került a repóba.\n\n\`\`\`\n${uzenet}\n\`\`\`\n\nTeendő: lásd a gitjog repo docs/uzemeltetes.md fájlját.`,
+    `A napi delta hibával állt le. Ellenőrizd a már pusholt commitokat és az indexet.\n\n\`\`\`\n${uzenet}\n\`\`\`\n\nTeendő: lásd a gitjog repo docs/uzemeltetes.md fájlját.`,
   );
   process.exit(1);
 }

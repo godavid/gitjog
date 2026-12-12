@@ -3,8 +3,9 @@
 //   NYILT_ADAT_REPO_DIR=<adat-repo> pnpm exec tsx src/index-ujraepites.ts
 
 import { teljesJogszabalyLista } from "./config.js";
-import { commit, indexEpites } from "./commit.js";
+import { ADAT_REPO_DIR, commit, indexEpites } from "./commit.js";
+import { indexLista } from "./torvenylista-generalas.js";
 
-await indexEpites(await teljesJogszabalyLista());
+await indexEpites(indexLista(await teljesJogszabalyLista(), ADAT_REPO_DIR));
 await commit("Index újraépítés (jogszabalyok.json, allapotok.json, per-jogszabály állapotfájlok)");
 console.log("Index újraépítve és commitolva.");
