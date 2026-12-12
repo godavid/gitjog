@@ -31,6 +31,8 @@ import { megjelolesIllesztes, parsolSnapshot } from "./parse.js";
 import { naploIras, type FelvetelTetel } from "./felvetel.js";
 import {
   bekerultAllapot,
+  elozmenySzoveg,
+  type Elozmeny,
   helyreallitasKell,
   modositoBlokkValtozas,
   modositoTorveny,
@@ -127,6 +129,12 @@ async function fut(): Promise<void> {
   const ismertNyers = JSON.parse(
     await readFile(join(ADAT_REPO_DIR, "index", "allapotok.json"), "utf8"),
   ) as Record<string, IndexAllapot[]>;
+  // A terjedelem-őr viszonyítási alapjai: az index eredeti állapotai (sha-val) és
+  // a futás közben kiírtak (szöveggel) — az ismertNyers a futás alatt módosul.
+  const elozmenyek: Record<string, Elozmeny[]> = {};
+  for (const [slug, lista] of Object.entries(ismertNyers)) {
+    elozmenyek[slug] = lista.map(({ datum, sha }) => ({ datum, sha }));
+  }
 
   // 1. friss verziólisták + új állapotok kigyűjtése — csak a ma esedékes
   // jogszabályokra (réteges enumerálás, lásd enumeralas.ts)
@@ -249,8 +257,22 @@ async function fut(): Promise<void> {
       }
       const md = markdownGeneralas(p);
       const szovegUt = join(ADAT_REPO_DIR, "jogszabalyok", js.slug, "szoveg.md");
-      if (existsSync(szovegUt)) {
-        const regi = await readFile(szovegUt, "utf8");
+      // A viszonyítási alap a dátum szerint közvetlenül megelőző állapot szövege,
+      // nem a lemezen éppen lévő (az egy késve bekerülő régi állapoté is lehet, #47).
+      const regi = await elozmenySzoveg(
+        elozmenyek[js.slug] ?? [],
+        allapot.hatalyba,
+        async (sha) => {
+          // Az sha az adat-repo indexéből jön, és a `git show` argumentuma lesz: csak
+          // teljes hex commit-azonosítót engedünk (lásd a HEAD-helyreállításnál).
+          if (!ERVENYES_SHA.test(sha)) {
+            throw new Error(`Terjedelem-őr: ${js.slug} előzményének index-sha-ja érvénytelen`);
+          }
+          return git(["show", `${sha}:jogszabalyok/${js.slug}/szoveg.md`]);
+        },
+        async () => (existsSync(szovegUt) ? readFile(szovegUt, "utf8") : undefined),
+      );
+      if (regi !== undefined) {
         if (anomaliaOk.has(js.slug)) {
           console.warn(
             `[terjedelem-őr átengedve: --anomalia-ok] ${js.slug}: ${regi.length} → ${md.length} kar`,
@@ -282,6 +304,7 @@ async function fut(): Promise<void> {
         .sort((a, b) => (a.datum < b.datum ? -1 : 1));
       ismertNyers[js.slug] = allapotok;
       await fajlIras(`jogszabalyok/${js.slug}/szoveg.md`, md);
+      (elozmenyek[js.slug] ??= []).push({ datum: allapot.hatalyba, szoveg: md });
       await fajlIras(`jogszabalyok/${js.slug}/meta.json`, metaJson(js, cim, allapotok));
       uzenetSorok.push(
         `${js.rovidites ?? js.megjeloles}: ${NJT_BASE}/jogszabaly/${js.documentId}.${allapot.version}`,

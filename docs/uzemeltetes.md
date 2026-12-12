@@ -434,7 +434,8 @@ a `.github/dependabot.yml` egy csoportban lépteti az actionöket, ezért egy bu
 workflow `vendor-sync` jobja pirosra vált (`edited after the copy`). A `red-issue.yml`-ban
 ma nincs külső `uses:`, de ugyanez érvényes rá, ha egy kiadás pinelt actiont hoz. Ilyenkor a
 vendorolt fájl hunkját ki kell venni a PR-ből (vagy a PR-t le kell zárni), a többi workflow
-bumpja mehet; a vendorolt fájl frissítése a következő ci-workflows kiadásból másolással jön. A sablonmásolatok (`monitoring-proof.yml`,
+bumpja mehet; a vendorolt fájl frissítése a következő ci-workflows kiadásból másolással jön.
+A sablonmásolatok (`monitoring-proof.yml`,
 `.monitoring/*`) a kiadott fejlécet tartják, újraszámolt hash nélkül. A smoke-action
 infrastruktúra-hibája (setup-node, `npm ci`, Chromium) `result=tool-error`: zöld lépés
 figyelmeztetéssel, incidens-issue nélkül. További
