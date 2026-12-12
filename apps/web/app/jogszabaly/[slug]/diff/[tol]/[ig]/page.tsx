@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import DiffNezet from "@/components/DiffNezet";
+import Modositok from "@/components/Modositok";
 import { evOf, getAllapotokSlug, getJogszabalyok, getSzovegAt } from "@/lib/adat";
 import { datumSzoveg } from "@/lib/datum";
 import { morzsaJsonLd } from "@/lib/jsonld";
+import { modositokKozott } from "@/lib/modositok";
 import { OLDAL_URL } from "@/lib/sitemap";
 import { valtozasSzamitas } from "@/lib/valtozas";
 
@@ -83,6 +85,7 @@ export default async function DiffOldal({
             {hozzaadott} sor került be, {torolt} sor került ki.
           </>
         ) : null}
+        <Modositok lista={modositokKozott(sajat, regi.datum, uj.datum)} jogszabalyok={jogszabalyok} />
       </p>
       <nav className="eszkozsor" aria-label="Léptetés a módosítások között">
         {elozoPar ? (

@@ -52,16 +52,8 @@ export function csonkol(szoveg: string, max: number): { szoveg: string; csonkolt
   return { szoveg: `${szoveg.slice(0, vagas > max / 2 ? vagas : max)} […]`, csonkolt: true };
 }
 
-/** kisbetű, ékezet nélkül, záró pont nélkül — rövidítés- és címillesztéshez */
-export function normalizal(s: string): string {
-  return s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/\.+$/, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+// a normalizáló a hivatkozás-feloldóval együtt él; innen csak továbbadjuk
+export { normalizal } from "@/lib/hivatkozas-feloldas";
 
 export async function jogszabalyTerkep(): Promise<Map<string, JogszabalyTetel>> {
   const lista = await getJogszabalyok();

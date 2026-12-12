@@ -8,6 +8,7 @@ import {
   type SzakaszValtozas,
 } from "@gitjog/szoveg";
 import { getAllapotokSlug, getSzovegAt } from "@/lib/adat";
+import { modositokKozott } from "@/lib/modositok";
 import { ApiHiba, diffUrl, jogszabalyMeta, jogszabalyVagy404, MEGJEGYZES } from "./kozos";
 import { ervenyesDatum } from "./datum";
 
@@ -27,6 +28,8 @@ export interface DiffValasz {
   ig: string;
   tol_sha: string;
   ig_sha: string;
+  /** a `tol` utáni, legfeljebb `ig`-i időállapotok módosítói; `null`, ha az adat nem nevezi meg őket */
+  modositok: string[] | null;
   osszegzes: SzakaszDiffOsszegzes;
   szakaszok: SzakaszValtozas[];
   url: string;
@@ -72,6 +75,7 @@ export async function diffApi(p: DiffParam): Promise<DiffValasz> {
     ig: ig.datum,
     tol_sha: tol.sha,
     ig_sha: ig.sha,
+    modositok: modositokKozott(allapotok, tol.datum, ig.datum),
     osszegzes: szakaszDiffOsszegzes(szakaszok),
     szakaszok,
     url: diffUrl(p.slug, tol.datum, ig.datum),

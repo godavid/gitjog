@@ -18,7 +18,7 @@ const REVALIDATE = 21_600; // 6 óra
  * SZERKEZETE változik (más mezők, más URL-halmaz), a régi eredmény a revalidate
  * ablak végéig kiszolgálódik — a friss kód ellenére. Ilyenkor ezt kell léptetni.
  */
-export const CACHE_VERZIO = "5";
+export const CACHE_VERZIO = "6";
 /** on-demand revalidate címke: az adat-repo push-webhookja (/api/revalidate) ezt dobja */
 export const ADAT_TAG = "adat-repo";
 
@@ -39,6 +39,8 @@ export interface Allapot {
   datum: string; // YYYY-MM-DD
   verzio: number;
   sha: string; // az adott állapotot rögzítő commit
+  /** a változást okozó jogszabályok megjelölései; a régi bejegyzésekből hiányzik */
+  modositok?: string[];
 }
 
 const varj = (ms: number) => new Promise((kesz) => setTimeout(kesz, ms));
@@ -187,6 +189,26 @@ export const getHaviBontas = unstable_cache(
     return { slugok, honapok };
   },
   ["havi-bontas", CACHE_VERZIO],
+  { revalidate: REVALIDATE, tags: [ADAT_TAG] },
+);
+
+/**
+ * A módosító jogszabályok térképe: „slug@datum" → megjelölések, csak azokra az
+ * időállapotokra, amelyeknél az adat-repo megnevezi a módosítót. Külön bejegyzés,
+ * hogy a `HaviBontas` (~0,9 MB) ne nőjön vele a 2 MB-os korlát felé.
+ */
+export const getModositoTerkep = unstable_cache(
+  async (): Promise<Record<string, string[]>> => {
+    const allapotok = await getAllapotok();
+    const terkep: Record<string, string[]> = {};
+    for (const [slug, sajat] of Object.entries(allapotok)) {
+      for (const a of sajat) {
+        if (a.modositok?.length) terkep[`${slug}@${a.datum}`] = a.modositok;
+      }
+    }
+    return terkep;
+  },
+  ["modosito-terkep", CACHE_VERZIO],
   { revalidate: REVALIDATE, tags: [ADAT_TAG] },
 );
 
