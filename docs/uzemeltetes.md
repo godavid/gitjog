@@ -598,7 +598,7 @@ művelet, kulcs nélkül, ugyanabban a Next appban (az első négy 2026-09-16 ó
 | `szakasz` | `GET /api/v1/szakasz?slug=&paragrafus=&datum=` | egy § egy időállapotban; § nélkül meta + időállapotok + tartalomjegyzék |
 | `valtozasok` | `GET /api/v1/valtozasok?felveve_utan=&q=` | mi változott — veszteségmentes keyset-cursorral (napló-ág, legrégebbi elöl) vagy since/slugs szűrővel (hatálybalépés-ág, legújabb elöl; az until ezek mellé szűkít; felveve_utan, since vagy slugs nélkül 400), érintett §-okkal |
 | `diff` | `GET /api/v1/diff?slug=&tol=&ig=` | két időállapot §-szintű diffje |
-| `szakasz-tortenet` (MCP-tool: `szakasz_tortenet`) | `GET /api/v1/szakasz-tortenet?slug=&paragrafus=&elott=` | egy § minden változása időállapotról időállapotra, legfrissebb elöl; egy hívás alapból 12, legfeljebb 24 időállapotot vizsgál, a régebbiekhez a válasz `kovetkezo_elott` értéke megy `elott`-ként; oldala: `/jogszabaly/<slug>/szakasz` és `/jogszabaly/<slug>/szakasz/<horgony>` |
+| `szakasz-tortenet` (MCP-tool: `szakasz_tortenet`) | `GET /api/v1/szakasz-tortenet?slug=&horgony=&paragrafus=&elott=` | egy § minden változása időállapotról időállapotra, legfrissebb elöl (a `horgony` vagy a `paragrafus` kötelező); egy hívás alapból 12, legfeljebb 24 időállapotot vizsgál (plusz egy korábbi összevetési alapot), a régebbiekhez a válasz `kovetkezo_elott` értéke megy `elott`-ként; oldala: `/jogszabaly/<slug>/szakasz`, `/jogszabaly/<slug>/szakasz/<horgony>` és `/jogszabaly/<slug>/szakasz/<horgony>/elott/<datum>` |
 | `hatalybalepes` | `GET /api/v1/hatalybalepes?since=&until=&slugs=` | a kihirdetett, de még nem hatályos időállapotok naptára az adat-repó `index/frissesseg.json` előrejelzéséből (alap 50, legfeljebb 200 tétel); oldala: `/hatalybalepes`, RSS: `/hatalybalepes.xml` |
 
 - **`modositok`:** a `valtozasok` tételei és a `diff` válasza `modositok: string[] | null`
@@ -674,7 +674,9 @@ művelet, kulcs nélkül, ugyanabban a Next appban (az első négy 2026-09-16 ó
   (`packages/pipeline/test/sablonok.test.ts` a tartalmi állításokat őrzi).
 - **Frissesség:** GitHub push-webhook a `godavid/magyar-jog`-on → `POST /api/revalidate`
   (HMAC, `GITHUB_WEBHOOK_SECRET` Vercel env) → `revalidateTag("adat-repo", "max")`. Az
-  adat-cache minden `napi` fetch-e és `unstable_cache`-e ezt a címkét viseli. A REST-
+  adat-cache minden `napi` fetch-e és `unstable_cache`-e ezt a címkét viseli, kivéve a
+  `szakasz-tortenet` SHA-kulcsú, lejárat nélküli bejegyzéseit (lásd lent): ezeket csak a
+  `CACHE_VERZIO` léptetése üríti. A REST-
   válaszok CDN-cache-e (`s-maxage`, mindegyiken `stale-while-revalidate=86400`):
   `valtozasok` 15 perc, `kereses` 1 óra, `diff` 1 nap; `szakasz` múltbeli `datum`-mal
   1 nap, mai vagy jövőbeli `datum`-mal 15 perc, `datum` nélkül 1 óra

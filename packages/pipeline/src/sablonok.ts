@@ -392,8 +392,9 @@ To get the text in force on a given day, pick from \`allapotok.json\` the entry 
   njt footnotes that are new against the previous version by date, and only acts of Parliament are
   listed. The list covers the whole act, not single sections. It is computed once, at ingestion: if an
   earlier version is ingested later, the list of the following version is not recomputed and may also
-  name the acts behind that earlier version. The key is **absent when unknown**: versions ingested before this was recorded, the first
-  version of an act, and versions whose new footnotes link no act. Absent does not mean "not
+  name the acts behind that earlier version. The key is **absent when unknown**: versions ingested before this was recorded, versions
+  loaded by a bulk backfill, the first version of an act, versions whose new footnotes link no act,
+  and versions whose footnotes could not be read at ingestion. Absent does not mean "not
   amended"; then the njt URL in the \`Forrás (njt):\` lines (the version's own njt page) is the trail.
   The text itself (\`szoveg.md\`) never carries the amending act.
 
@@ -465,7 +466,7 @@ do not build the anchor yourself.
 - **Lag** can have several causes. Use \`felveve\` for ingestion time and \`datum\` for the effective date.
   Neither establishes when the source first made the version available.
 - The amending act is recorded only as the optional \`modositok\` key and the \`Módosította:\` commit
-  block, and only for versions ingested since that was added; where the key is absent, the njt URL
+  block, and only for versions the daily run ingested since that was added; where the key is absent, the njt URL
   in the commit message (\`Forrás (njt):\`) is the trail.
 - Acts without a consolidated text on njt.jog.gov.hu are missing (about 1,250; the \`nincs-szoveg\`
   layer of \`index/enumeralas.json\`).
