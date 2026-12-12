@@ -6,6 +6,15 @@
 
 const CIMKE = "parser-riasztas";
 
+/** Egy jogszabály ismert időállapota a terjedelem-őr viszonyítási alapjához. */
+export interface Elozmeny {
+  datum: string;
+  /** az állapotot tartalmazó commit az adat-repóban (az indexből) */
+  sha?: string;
+  /** ebben a futásban már kiírt állapot szövege (még nincs sha-ja) */
+  szoveg?: string;
+}
+
 export async function riaszt(cim: string, torzs: string): Promise<void> {
   const token = process.env.GITHUB_TOKEN;
   const repo = process.env.GITHUB_REPOSITORY; // pl. "godavid/magyar-jog"
@@ -122,6 +131,31 @@ export function regebbiAllapot<T extends { datum: string }>(
     if (!utolso || a.datum > utolso.datum) utolso = a;
   }
   return utolso && utolso.datum > ujDatum ? utolso : undefined;
+}
+
+/**
+ * A terjedelem-őr viszonyítási alapja: az új állapot dátum szerint KÖZVETLENÜL
+ * megelőző ismert állapot szövege (#47). A lemezen lévő szoveg.md nem jó alap:
+ * ha ma egy késve bekerülő régi állapot írta ki utoljára, a következő állapotot
+ * annak a szövegéhez mérné (hamis riasztás, vagy egy valódi anomália elfedése).
+ *
+ * `undefined`: nincs megelőző állapot, nincs mihez mérni. Ha a megelőző állapotnak
+ * se szövege, se sha-ja nincs, a lemezen lévő szövegre esünk vissza.
+ */
+export async function elozmenySzoveg(
+  elozmenyek: Elozmeny[],
+  ujDatum: string,
+  olvasShabol: (sha: string) => Promise<string>,
+  lemezrol: () => Promise<string | undefined>,
+): Promise<string | undefined> {
+  let elozo: Elozmeny | undefined;
+  for (const e of elozmenyek) {
+    if (e.datum < ujDatum && (!elozo || e.datum > elozo.datum)) elozo = e;
+  }
+  if (!elozo) return undefined;
+  if (elozo.szoveg !== undefined) return elozo.szoveg;
+  if (elozo.sha) return olvasShabol(elozo.sha);
+  return lemezrol();
 }
 
 /**
