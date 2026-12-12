@@ -4,6 +4,7 @@
 
 import { getAllapotokSlug, getJogszabalyok } from "@/lib/adat";
 import { datumSzoveg } from "@/lib/datum";
+import { modositoSzoveg } from "@/lib/modositok";
 import { OLDAL_URL } from "@/lib/sitemap";
 
 export const dynamic = "force-static";
@@ -36,9 +37,10 @@ export async function GET(_keres: Request, { params }: { params: Promise<{ slug:
       const url = elozo
         ? `${OLDAL_URL}/jogszabaly/${slug}/diff/${elozo.datum}/${a.datum}`
         : `${OLDAL_URL}/jogszabaly/${slug}`;
-      const leiras = elozo
+      const alap = elozo
         ? `${tetel.megjeloles} ${tetel.cim} — módosítás lépett hatályba ${datumSzoveg(a.datum)} napján. A hivatkozott oldalon látszik, mi került bele a szövegbe és mi került ki belőle.`
         : `${tetel.megjeloles} ${tetel.cim} — hatálybalépés ${datumSzoveg(a.datum)} napján.`;
+      const leiras = a.modositok?.length ? `${alap} ${modositoSzoveg(a.modositok)}.` : alap;
       return [
         "    <item>",
         `      <title>${esc(`${nev} — mi változott? ${datumSzoveg(a.datum)}`)}</title>`,

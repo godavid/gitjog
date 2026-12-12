@@ -5,7 +5,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getHaviBontas, getJogszabalyok, type JogszabalyTetel } from "@/lib/adat";
+import Modositok from "@/components/Modositok";
+import {
+  getHaviBontas,
+  getJogszabalyok,
+  getModositoTerkep,
+  type JogszabalyTetel,
+} from "@/lib/adat";
 import { datumSzoveg, honapBan, honapErvenyes, honapSzoveg } from "@/lib/datum";
 
 export const revalidate = 86400;
@@ -29,7 +35,11 @@ export async function generateStaticParams() {
 
 async function honapAdat(ho: string) {
   if (!honapErvenyes(ho)) return null;
-  const [bontas, jogszabalyok] = await Promise.all([getHaviBontas(), getJogszabalyok()]);
+  const [bontas, jogszabalyok, modositoTerkep] = await Promise.all([
+    getHaviBontas(),
+    getJogszabalyok(),
+    getModositoTerkep(),
+  ]);
   const nyers = bontas.honapok[ho];
   if (!nyers?.length) return null;
 
@@ -49,6 +59,8 @@ async function honapAdat(ho: string) {
   const i = kulcsok.indexOf(ho);
   return {
     tetelek,
+    jogszabalyok,
+    modositoTerkep,
     elozo: i > 0 ? kulcsok[i - 1] : undefined,
     kovetkezo: i >= 0 && i < kulcsok.length - 1 ? kulcsok[i + 1] : undefined,
   };
@@ -140,6 +152,10 @@ export default async function HonapOldal({ params }: { params: Promise<{ ho: str
                   ) : (
                     <span className="valtozas-diff">hatálybalépés</span>
                   )}
+                  <Modositok
+                    lista={adat.modositoTerkep[`${v.tetel.slug}@${v.datum}`]}
+                    jogszabalyok={adat.jogszabalyok}
+                  />
                 </li>
               ))}
             </ul>

@@ -1,7 +1,8 @@
 // A legutóbbi jogszabály-módosítások RSS-feedje. A route handler GET-je
 // alapból nem cache-elt (Next 15 óta), ezért kell a force-static + revalidate páros.
 
-import { getLegutobbiValtozasok } from "@/lib/adat";
+import { getLegutobbiValtozasok, getModositoTerkep } from "@/lib/adat";
+import { modositoSzoveg } from "@/lib/modositok";
 import { OLDAL_URL } from "@/lib/sitemap";
 
 export const dynamic = "force-static";
@@ -18,7 +19,10 @@ function esc(s: string): string {
 }
 
 export async function GET() {
-  const valtozasok = await getLegutobbiValtozasok(DARAB);
+  const [valtozasok, modositoTerkep] = await Promise.all([
+    getLegutobbiValtozasok(DARAB),
+    getModositoTerkep(),
+  ]);
   const frissites = valtozasok[0]?.datum;
 
   const tetelek = valtozasok
@@ -27,9 +31,11 @@ export async function GET() {
       const url = v.elozoDatum
         ? `${OLDAL_URL}/jogszabaly/${v.tetel.slug}/diff/${v.elozoDatum}/${v.datum}`
         : `${OLDAL_URL}/jogszabaly/${v.tetel.slug}`;
-      const leiras = v.elozoDatum
+      const modositok = modositoTerkep[`${v.tetel.slug}@${v.datum}`];
+      const alap = v.elozoDatum
         ? `${v.tetel.megjeloles} ${v.tetel.cim} — módosítás lépett hatályba ${v.datum} napján. A hivatkozott oldalon látszik, mi került bele a szövegbe és mi került ki belőle.`
         : `${v.tetel.megjeloles} ${v.tetel.cim} — hatálybalépés ${v.datum} napján.`;
+      const leiras = modositok ? `${alap} ${modositoSzoveg(modositok)}.` : alap;
       return [
         "    <item>",
         `      <title>${esc(`${v.datum} — ${nev}`)}</title>`,
