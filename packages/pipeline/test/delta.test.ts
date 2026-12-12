@@ -26,15 +26,19 @@ afterEach(() => { vi.restoreAllMocks(); });
 it("új hatályos állapot nélkül is jelzi a tartós hibát, a jövőbeli állapot csak előrejelzés", async () => {
   const hibas = config.JOGSZABALYOK[1]!;
   const masik = config.JOGSZABALYOK[2]!;
+  const korabbanKihagyott = config.JOGSZABALYOK[3]!;
+  fajlok.set("index/kihagyottak.json", JSON.stringify([
+    { documentId: korabbanKihagyott.documentId, slug: korabbanKihagyott.slug, ok: "csak jövőbeli állapotok" },
+  ]));
   fajlok.set("index/allapotok.json", JSON.stringify({ [hibas.slug]: [{ datum: "2026-10-01" }] }));
   fajlok.set("index/jogszabalyok.json", JSON.stringify([hibas]));
   fajlok.set("index/enumeralas.json", JSON.stringify({ [hibas.documentId]: "aktiv" }));
-  vi.spyOn(config, "teljesJogszabalyLista").mockResolvedValue([hibas, masik]);
+  vi.spyOn(config, "teljesJogszabalyLista").mockResolvedValue([hibas, masik, korabbanKihagyott]);
   vi.spyOn(crawl, "maiNapBudapest").mockReturnValue("2026-11-13");
   vi.spyOn(crawl, "njtFetch").mockResolvedValue("<urlset/>");
   vi.spyOn(torvenyek, "napiLista").mockImplementation((alap) => alap);
   const lista = vi.spyOn(crawl, "getIdoallapotok").mockImplementation(async (id) => {
-    if (id === hibas.documentId) throw new crawl.UresVerziolistaHiba();
+    if (id !== masik.documentId) throw new crawl.UresVerziolistaHiba();
     return [{ version: 2, hatalyba: "2026-11-14", hatalyatVeszti: null, current: false }];
   });
   const snapshot = vi.spyOn(crawl, "getTeljesSnapshot").mockRejectedValue(new Error("Korai letöltés"));
@@ -44,9 +48,10 @@ it("új hatályos állapot nélkül is jelzi a tartós hibát, a jövőbeli áll
   await import("../src/delta.js");
 
   expect(lista.mock.calls.filter(([id]) => id === hibas.documentId)).toHaveLength(2);
+  expect(lista.mock.calls.filter(([id]) => id === korabbanKihagyott.documentId)).toHaveLength(2);
   expect(JSON.parse(fajlok.get("index/enumeralas.json")!)[hibas.documentId]).toBe("aktiv");
   expect(JSON.parse(fajlok.get("index/frissesseg.json")!)).toMatchObject({
-    sitemapRendben: true, sikertelen: [hibas.documentId],
+    sitemapRendben: true, sikertelen: [hibas.documentId, korabbanKihagyott.documentId],
     elorejelzes: { [masik.documentId]: [{ datum: "2026-11-14", verzio: 2, elsoEszleles: "2026-11-13" }] },
   });
   expect(riaszt).toHaveBeenCalledWith("Hiányos napi ellenőrzés", expect.stringContaining(hibas.documentId));

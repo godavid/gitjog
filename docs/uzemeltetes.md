@@ -150,7 +150,9 @@
     az `elsoEszleles` a páros első megfigyelése a folyamatosan követett listán.
     Hibás lekérésnél a korábbi előrejelzés marad, a törvény a `sikertelen`
     listán is szerepel. A hatálynapon a friss NJT-válasz dönt. A két kérésből is
-    hiányzó esedékes állapotot az `eltunt` jelzi (`documentId@nap`). A többi
+    hiányzó esedékes állapotot az `eltunt` jelzi (`documentId@nap`). A jelzés a
+    megérkezésig fennmarad. Igazolt visszavonásnál az érintett tételt a
+    forrás ellenőrzése után töröld az `eltunt` listából az adat-repóban. A többi
     érvényes állapot feldolgozása folytatódik. A jövőbeli állapot önmagában
     nem módosítja a hatályos szöveget, az időállapotindexet vagy a felvételi naplót.
   - **Utólagos felvétel.** A futás figyelmeztet a korábbi hatálynapú tételekre.

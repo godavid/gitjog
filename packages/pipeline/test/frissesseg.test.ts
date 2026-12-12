@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { UresVerziolistaHiba, type Idoallapot } from "../src/crawl.js";
 import {
-  ellenorzottLista, elorejelzes, hianyok, hibaFelvetel, napiForras, potlasKivalasztas,
+  ellenorzottLista, elorejelzes, esedekesDatumok, hianyok, hibaFelvetel, napiForras, potlasKivalasztas,
   type Frissesseg,
 } from "../src/frissesseg.js";
 
@@ -24,8 +24,8 @@ describe("napi frissesség", () => {
   it("az üres választ az ismert kivételnél elfogadja, aktív törvénynél újrapróbálja", async () => {
     const letolt = vi.fn().mockRejectedValueOnce(new UresVerziolistaHiba())
       .mockRejectedValueOnce(new UresVerziolistaHiba()).mockResolvedValue([elso]);
-    expect((await ellenorzottLista(letolt, true, [], ma)).mind).toEqual([]);
-    expect((await ellenorzottLista(letolt, false, [], ma)).mind).toEqual([elso]);
+    expect((await ellenorzottLista(letolt, true, [])).mind).toEqual([]);
+    expect((await ellenorzottLista(letolt, false, [])).mind).toEqual([elso]);
     expect(letolt).toHaveBeenCalledTimes(3);
   });
 
@@ -41,9 +41,21 @@ describe("napi frissesség", () => {
   it("a hiányzó, ma esedékes állapotot ellenőrzi, a kétszer hiányzót külön jelzi", async () => {
     const masik = { ...elso, hatalyba: "2026-11-16" };
     const letolt = vi.fn().mockResolvedValueOnce([masik]).mockResolvedValueOnce([elso]).mockResolvedValue([masik]);
-    expect(await ellenorzottLista(letolt, false, vart, ma)).toEqual({ mind: [elso], eltunt: [] });
-    expect(await ellenorzottLista(letolt, false, vart, ma)).toEqual({ mind: [masik], eltunt: [ma] });
+    expect(await ellenorzottLista(letolt, false, [ma])).toEqual({ mind: [elso], eltunt: [] });
+    expect(await ellenorzottLista(letolt, false, [ma])).toEqual({ mind: [masik], eltunt: [ma] });
     expect(letolt).toHaveBeenCalledTimes(4);
+  });
+
+  it("a napváltás nem törli a még mindig hiányzó esedékes állapotot", () => {
+    const j: Frissesseg = {
+      nap: ma, esedekes: 1, sitemapRendben: true, elorejelzes: { [id]: vart },
+      sikertelen: [], anomaliak: [], potlando: [], eltunt: [],
+    };
+    expect(esedekesDatumok(j, id, ma)).toEqual([ma]);
+    j.elorejelzes = {};
+    j.eltunt = [`${id}@${ma}`];
+    expect(esedekesDatumok(j, id, "2026-11-15")).toEqual([ma]);
+    expect(esedekesDatumok(j, "2026-72-00-00", "2026-11-15")).toEqual([]);
   });
 
   it("már egy hiba is látható, a 21. leállítja a mentést", () => {

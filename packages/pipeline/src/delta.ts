@@ -24,7 +24,7 @@ import {
   type RetegTerkep,
 } from "./enumeralas.js";
 import {
-  ellenorzottLista, elorejelzes, elozoJelentes, FRISSESSEG_FAJL, hianyok, hibaFelvetel,
+  ellenorzottLista, elorejelzes, elozoJelentes, esedekesDatumok, FRISSESSEG_FAJL, hianyok, hibaFelvetel,
   napiForras, potlasKivalasztas, type Frissesseg,
 } from "./frissesseg.js";
 import { markdownGeneralas } from "./normalize.js";
@@ -134,6 +134,10 @@ function bekerultEsemeny(e: UjEsemeny): boolean {
   return bekerultAllapot(e.allapot.hatalyba, anomaliak.get(e.js.slug)?.datum);
 }
 
+async function listaIndexOlvas(): Promise<IndexTetel[]> {
+  return JSON.parse(await readFile(join(ADAT_REPO_DIR, "index", "jogszabalyok.json"), "utf8"));
+}
+
 async function fut(): Promise<void> {
   if (!existsSync(join(ADAT_REPO_DIR, "index", "allapotok.json"))) {
     throw new Error(`Nem adat-repo: ${ADAT_REPO_DIR} (hiányzó index/allapotok.json)`);
@@ -151,16 +155,14 @@ async function fut(): Promise<void> {
   // 1. friss verziólisták + új állapotok kigyűjtése — csak a ma esedékes
   // jogszabályokra (réteges enumerálás, lásd enumeralas.ts)
   const alap = await teljesJogszabalyLista();
-  const listaIndex = JSON.parse(
-    await readFile(join(ADAT_REPO_DIR, "index", "jogszabalyok.json"), "utf8"),
-  ) as IndexTetel[];
+  const eddigiLista = await listaIndexOlvas();
   const retegTerkep = await retegTerkepOlvas(ADAT_REPO_DIR);
   const vanTerkep = Object.keys(retegTerkep).length > 0;
   const elozo = await elozoJelentes(ADAT_REPO_DIR);
   const ujra = elozo ? [...elozo.sikertelen, ...elozo.potlando, ...elozo.anomaliak,
     ...elozo.eltunt.map((e) => e.split("@")[0]!),
     ...Object.keys(elozo.elorejelzes)] : [];
-  const ismertIdk = [...Object.keys(retegTerkep), ...listaIndex.map((t) => t.documentId), ...ujra];
+  const ismertIdk = [...Object.keys(retegTerkep), ...eddigiLista.map((t) => t.documentId), ...ujra];
   const { lista: jogszabalyok, sitemapRendben } = await napiForras(
     alap, ismertIdk, () => njtFetch("/sitemap.xml"),
   );
@@ -176,7 +178,10 @@ async function fut(): Promise<void> {
   const kihagyottUt = join(ADAT_REPO_DIR, "index", "kihagyottak.json");
   if (existsSync(kihagyottUt)) {
     const lista: KihagyottTetel[] = JSON.parse(await readFile(kihagyottUt, "utf8"));
-    for (const t of lista) ures.add(t.documentId);
+    // Hálózati hiba és kizárólag jövőbeli állapot is kerülhet a kihagyottak közé.
+    for (const t of lista) {
+      if (t.ok.startsWith("Üres verziólista: ")) ures.add(t.documentId);
+    }
   }
   console.log(
     `Enumerálás: ${maiak.length}/${jogszabalyok.length} jogszabály esedékes ma` +
@@ -192,17 +197,19 @@ async function fut(): Promise<void> {
     const ismertek = new Set(ismertAllapotok.map((a) => a.datum));
     const id = js.documentId;
     const vart = elozo?.elorejelzes[id] ?? [];
-    const ismertenUres = !ismertek.size && !vart.length &&
+    const esedekes = esedekesDatumok(elozo, id, ma);
+    const ismertenUres = !ismertek.size && !vart.length && !esedekes.length &&
       (retegTerkep[id] === "nincs-szoveg" || (retegTerkep[id] == null && ures.has(id)));
     let mind;
     try {
-      const lista = await ellenorzottLista(() => getIdoallapotok(id, { fresh: true }), ismertenUres, vart, ma);
+      const lista = await ellenorzottLista(() => getIdoallapotok(id, { fresh: true }), ismertenUres, esedekes);
       mind = lista.mind;
       for (const datum of lista.eltunt) jelentes.eltunt.push(`${id}@${datum}`);
     } catch (e) {
       console.error(`[verziólista] ${id}: ${String(e)}`);
       hibaFelvetel(jelentes, id);
       if (vart.length) jelentes.elorejelzes[id] = vart;
+      if (elozo) jelentes.eltunt.push(...elozo.eltunt.filter((e) => e.startsWith(id + "@")));
       continue;
     }
     retegTerkep[id] = retegBesorolas(mind, ma);
@@ -225,7 +232,7 @@ async function fut(): Promise<void> {
   }
   // Az újonnan felfedezett törvények pótlása ne szorítsa ki a napi változásokat.
   // Az alaplistában vagy az indexben már szereplő tételekre a teljes őr érvényes.
-  const korabbi = new Set([...alap, ...listaIndex].map((t) => t.documentId));
+  const korabbi = new Set([...alap, ...eddigiLista].map((t) => t.documentId));
   const darabok = new Map<string, number>();
   for (const { js } of ujak) {
     if (!korabbi.has(js.documentId)) {
@@ -414,6 +421,8 @@ async function fut(): Promise<void> {
       if (sha) naploTetelek.push({ slug, datum: e.allapot.hatalyba, sha });
     }
   }
+  // Az állapotok pusha közben a rebase más törvényeket is behozhatott.
+  const listaIndex = await listaIndexOlvas();
   const listaSlugok = new Set(listaIndex.map((t) => t.slug));
   for (const { js } of bekerult) {
     if (listaSlugok.has(js.slug)) continue;

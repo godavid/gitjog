@@ -34,7 +34,9 @@ describe("njt-verziólista", () => {
 
   it("a kétféle üres njt-válasz megkülönböztethető", async () => {
     await expect(cachebol({})).rejects.toBeInstanceOf(HianyzoVerziolistaHiba);
-    await expect(cachebol({ data: [] })).rejects.toHaveProperty("constructor", UresVerziolistaHiba);
+    const ures = cachebol({ data: [] });
+    await expect(ures).rejects.toBeInstanceOf(UresVerziolistaHiba);
+    await expect(ures).rejects.not.toBeInstanceOf(HianyzoVerziolistaHiba);
   });
 
   it.each([

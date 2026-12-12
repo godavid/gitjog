@@ -48,16 +48,23 @@ export async function napiForras(
   return { lista: napiLista(alap, ismert), sitemapRendben: false };
 }
 
+/** Az esedékes nap a megérkezésig a napi ellenőrzésben marad. */
+export function esedekesDatumok(elozo: Frissesseg | undefined, id: string, ma: string): string[] {
+  if (!elozo) return [];
+  const vart = (elozo.elorejelzes[id] ?? []).filter((v) => v.datum <= ma).map((v) => v.datum);
+  const hianyzo = elozo.eltunt.filter((e) => e.startsWith(id + "@")).map((e) => e.slice(id.length + 1));
+  return [...new Set([...vart, ...hianyzo])];
+}
+
 // A HTTP-hibákat maga a crawler is újrapróbálja. Az üres vagy gyanúsan
 // hiányos 200-as válasznál is kérjünk friss listát, mielőtt réteget váltanánk.
 export async function ellenorzottLista(
-  letolt: () => Promise<Idoallapot[]>, ismertenUres: boolean, elozo: Varhato[], ma: string,
+  letolt: () => Promise<Idoallapot[]>, ismertenUres: boolean, esedekes: string[],
 ): Promise<{ mind: Idoallapot[]; eltunt: string[] }> {
   for (let i = 0; ; i++) {
     try {
       const mind = await letolt();
-      const eltunt = elozo.filter((v) => v.datum <= ma && !mind.some((a) => a.hatalyba === v.datum))
-        .map((v) => v.datum);
+      const eltunt = esedekes.filter((datum) => !mind.some((a) => a.hatalyba === datum));
       // Visszavonás is lehet. A második érvényes listát feldolgozzuk és jelezzük az eltérést.
       if (eltunt.length && i === 0) continue;
       return { mind, eltunt };
