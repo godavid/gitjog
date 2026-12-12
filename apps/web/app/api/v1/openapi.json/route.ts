@@ -1,8 +1,11 @@
 // OpenAPI 3.1 leírás a REST-végpontokról — a WebFetch-es agentek ezt olvassák.
 // A paraméter-leírások a sémákkal közösek (lib/api/semak.ts), így nem csúsznak szét.
 
+import { HATALYBALEPES_KORLAT } from "@/lib/api/hatalybalepes";
 import { KORLAT, MEGJEGYZES } from "@/lib/api/kozos";
 import { LEIRAS as L } from "@/lib/api/semak";
+import { TORTENET_LEIRAS as T } from "@/lib/api/semak-tortenet";
+import { TORTENET_ALAP, TORTENET_MAX } from "@/lib/szakasz-tortenet";
 import { OLDAL_URL } from "@/lib/sitemap";
 
 export const dynamic = "force-static";
@@ -22,6 +25,11 @@ const valasz = (leiras: string, sema: string) => ({
   "400": hiba,
   "404": hiba,
 });
+const modositok = {
+  type: "array",
+  items: { type: "string" },
+  description: "A változást okozó jogszabályok megjelölései („2025. évi CXVII. törvény”), ha az adat megnevezi őket.",
+};
 
 export function GET() {
   const doc = {
@@ -91,6 +99,41 @@ export function GET() {
           responses: valasz("§-szintű diff", "DiffValasz"),
         },
       },
+      "/szakasz-tortenet": {
+        get: {
+          operationId: "szakasz_tortenet",
+          summary: "Egy § története: minden változása időállapotról időállapotra",
+          description:
+            "A `horgony` vagy a `paragrafus` kötelező. Egy hívás korlátos számú időállapotot vizsgál; a régebbi változásokhoz a válasz `kovetkezo_elott` értékét add `elott`-ként. 404, ha a § a vizsgált időállapotok egyikében sincs meg.",
+          parameters: [
+            q("slug", T.slug, { type: "string" }, true),
+            q("horgony", T.horgony, { type: "string", pattern: "^[a-z0-9-]+$" }),
+            q("paragrafus", T.paragrafus, { type: "string", example: "18. §" }),
+            q("elott", T.elott, datum),
+            q("limit", T.limit, { type: "integer", default: TORTENET_ALAP, maximum: TORTENET_MAX }),
+          ],
+          responses: valasz("A § változásai, legfrissebb elöl", "SzakaszTortenetValasz"),
+        },
+      },
+      "/hatalybalepes": {
+        get: {
+          operationId: "hatalybalepes",
+          summary: "Hatálybalépési naptár: a kihirdetett, de még nem hatályos időállapotok (előrejelzés)",
+          description:
+            "A napi ellenőrzés előrejelzése: a dátum ideiglenes, elmozdulhat vagy eltűnhet. A 3000. évi dátum helykitöltő: a hatálybalépés napja még nincs meghatározva. A tételek a hatálybalépés után a `/valtozasok` válaszában jelennek meg.",
+          parameters: [
+            q("since", L.hatalybalepes.since, datum),
+            q("until", L.hatalybalepes.until, datum),
+            q("slugs", `${L.hatalybalepes.slugs} Vesszővel elválasztva.`, { type: "string" }),
+            q("limit", L.hatalybalepes.limit, {
+              type: "integer",
+              default: HATALYBALEPES_KORLAT.alap,
+              maximum: HATALYBALEPES_KORLAT.max,
+            }),
+          ],
+          responses: { "200": valasz("Várható hatálybalépések, a legközelebbi elöl", "HatalybalepesValasz")["200"], "400": hiba },
+        },
+      },
     },
     components: {
       schemas: {
@@ -134,7 +177,10 @@ export function GET() {
             szakasz_cim: { type: "string" },
             szoveg: { type: "string" },
             nyers_url: { type: "string", format: "uri" },
-            idoallapotok: { type: "array", items: { type: "object", properties: { datum: { type: "string" }, sha: { type: "string" } } } },
+            idoallapotok: {
+              type: "array",
+              items: { type: "object", properties: { datum: { type: "string" }, sha: { type: "string" }, modositok } },
+            },
             tartalomjegyzek: {
               type: "array",
               items: { type: "object", properties: { horgony: { type: "string" }, cim: { type: "string" }, hossz: { type: "integer" } } },
@@ -163,6 +209,7 @@ export function GET() {
             datum: { type: "string" },
             elozo_datum: { type: ["string", "null"] },
             felveve: { type: ["string", "null"], format: "date-time" },
+            modositok: { ...modositok, type: ["array", "null"] },
             erintett_szakaszok: { type: "array", items: { $ref: "#/components/schemas/ErintettSzakasz" } },
             tovabbi_szakaszok: { type: "integer" },
             diff_url: { type: ["string", "null"], format: "uri" },
@@ -187,6 +234,11 @@ export function GET() {
             ig: { type: "string" },
             tol_sha: { type: "string" },
             ig_sha: { type: "string" },
+            modositok: {
+              ...modositok,
+              type: ["array", "null"],
+              description: "A két időállapot közötti változásokat okozó jogszabályok megjelölései, ha az adat megnevezi őket.",
+            },
             osszegzes: {
               type: "object",
               properties: {
@@ -212,6 +264,62 @@ export function GET() {
               },
             },
             url: { type: "string", format: "uri" },
+            megjegyzes: { type: "string" },
+          },
+        },
+        TortenetLepes: {
+          type: "object",
+          properties: {
+            datum: { type: "string", description: "Az időállapot napja, amelyben a változás megjelent." },
+            elozo_datum: { type: ["string", "null"] },
+            sha: { type: "string" },
+            tipus: { type: "string", enum: ["modosult", "uj", "torolt"] },
+            regi: { type: ["string", "null"] },
+            uj: { type: ["string", "null"] },
+            blokkok: { type: "array", items: { type: "object" }, description: "Csak `modosult` lépésnél: sorszintű blokkok." },
+            diff_url: { type: ["string", "null"], format: "uri" },
+            modositok,
+          },
+        },
+        SzakaszTortenetValasz: {
+          type: "object",
+          properties: {
+            slug: { type: "string" },
+            megjeloles: { type: "string" },
+            rovidites: { type: ["string", "null"] },
+            cim: { type: "string" },
+            hatalyos: { type: "boolean" },
+            url: { type: "string", format: "uri" },
+            horgony: { type: "string" },
+            szakasz_cim: { type: "string" },
+            lepesek: { type: "array", items: { $ref: "#/components/schemas/TortenetLepes" } },
+            kovetkezo_elott: {
+              type: ["string", "null"],
+              description: "A régebbi változásokhoz ezt add `elott`-ként; `null`, ha nincs régebbi időállapot.",
+            },
+            megjegyzes: { type: "string" },
+          },
+        },
+        HatalybalepesTetel: {
+          type: "object",
+          properties: {
+            datum: { type: "string", description: "A várt hatálybalépés napja." },
+            verzio: { type: "integer" },
+            elso_eszleles: { type: "string", description: "A nap, amikor a napi ellenőrzés először látta ezt az időállapotot." },
+            document_id: { type: "string" },
+            slug: { type: ["string", "null"], description: "`null`, ha a jogszabály még nincs az indexben." },
+            megjeloles: { type: "string" },
+            rovidites: { type: ["string", "null"] },
+            cim: { type: ["string", "null"] },
+            url: { type: ["string", "null"], format: "uri" },
+            njt_url: { type: "string", format: "uri" },
+          },
+        },
+        HatalybalepesValasz: {
+          type: "object",
+          properties: {
+            nap: { type: ["string", "null"], description: "A legutóbbi napi ellenőrzés napja; `null`, ha még nincs előrejelzés." },
+            tetelek: { type: "array", items: { $ref: "#/components/schemas/HatalybalepesTetel" } },
             megjegyzes: { type: "string" },
           },
         },

@@ -7,6 +7,7 @@ import {
   MCP_KLIENSEK,
   MCP_REGISTRY_NEV,
   MCP_URL,
+  NAPTAR_RSS_URL,
   OPENAPI_URL,
   REST_PELDAK,
   RSS_URL,
@@ -50,10 +51,13 @@ mindig adj útvonal-szűrőt (\`git log -- jogszabalyok/{slug}/szoveg.md\`).
 
 - [Hatályos szöveg](${OLDAL_URL}/jogszabaly/{slug})
 - [Időállapotok](${OLDAL_URL}/jogszabaly/{slug}/idovonal)
+- [§-ok története](${OLDAL_URL}/jogszabaly/{slug}/szakasz) — a hatályos szöveg horgonyos §-ai; egy § minden változása:
+  ${OLDAL_URL}/jogszabaly/{slug}/szakasz/{horgony} (csak ahol a § címsor, különben 404)
 - [Két állapot különbsége](${OLDAL_URL}/jogszabaly/{slug}/diff/{tol}/{ig}) — a dátumok YYYY-MM-DD alakban;
   {tol} és {ig} a jogszabály két létező időállapotának napja, {tol} a korábbi, különben 404
 - [Legutóbbi változások](${OLDAL_URL}/valtozasok) — RSS: ${RSS_URL}
 - [Egy hónap összes módosítása](${OLDAL_URL}/valtozasok/{ev}-{ho}) — pl. /valtozasok/2026-01
+- [Hatálybalépési naptár](${OLDAL_URL}/hatalybalepes) — a kihirdetett, de még nem hatályos időállapotok (előrejelzés) — RSS: ${NAPTAR_RSS_URL}
 - [Az adatokról](${OLDAL_URL}/adatok)
 - [MCP-szerver, API és értesítés](${OLDAL_URL}/agenteknek) — ez a leírás emberi olvasásra, bekötési példákkal
 
@@ -68,7 +72,8 @@ Bekötés MCP-kliensbe:
 
 ${bekotes}
 
-Négy művelet, REST-en és MCP-toolként ugyanúgy:
+Hat művelet, REST-en és MCP-toolként ugyanúgy (a REST-útvonalban kötőjel, a tool nevében aláhúzás:
+/api/v1/szakasz-tortenet ↔ szakasz_tortenet):
 
 - kereses — „melyik § szabályozza X-et?”, vagy hivatkozás feloldása („Ptk. 6:272. §”, „2013. évi CXXII. törvény 18. §”).
   A találat a § teljes szövegét és URL-jét hozza: egy körben citálható.
@@ -79,6 +84,16 @@ Négy művelet, REST-en és MCP-toolként ugyanúgy:
   ${pelda.valtozasok}
 - diff — két időállapot teljes §-szintű összevetése.
   ${pelda.diff}
+- szakasz-tortenet — egy § minden változása időállapotról időállapotra, legfrissebb elöl, régi/új szöveggel; slug és horgony vagy paragrafus kell.
+  Egy hívás korlátos számú időállapotot vizsgál: a régebbiekhez a válasz kovetkezo_elott mezőjét add elott-ként.
+  ${pelda["szakasz-tortenet"]}
+- hatalybalepes — a kihirdetett, de még nem hatályos időállapotok naptára (since/until/slugs szűrővel). Előrejelzés: a dátum
+  ideiglenes, a 3000. évi dátum helykitöltő (a hatálybalépés napja még nincs meghatározva); a tétel a valtozasok-ban csak a hatálybalépés után jelenik meg.
+  ${pelda.hatalybalepes}
+
+A valtozasok tételei, a diff válasza, a szakasz időállapot-listája és a szakasz-tortenet lépései a modositok mezőben
+megnevezik a változást okozó jogszabályokat („2025. évi CXVII. törvény”), ha az adat tartalmazza: a mező csak az
+újonnan felvett időállapotoknál van kitöltve, máshol null vagy hiányzik.
 
 ### Változásfigyelés (recept ütemezett agentnek)
 
@@ -97,6 +112,7 @@ felvett, régi dátumú állapotot is jelzi.
 
 - Az összes friss módosítás RSS-feedje: ${RSS_URL}
 - Egy jogszabály változásainak RSS-feedje: ${torvenyRss("{slug}")}
+- A hatálybalépési naptár RSS-feedje (előrejelzés: várható hatálybalépések): ${NAPTAR_RSS_URL}
 - Az adat-repó commit-feedje (Atom): ${githubAtom()} — egy jogszabályé: ${githubAtom("{slug}")}
 - Ütemezett agent: a fenti cursoros recept (MCP-n a \`valtozasok\` tool, ugyanezekkel a paraméterekkel)
 
@@ -109,7 +125,7 @@ felvett, régi dátumú állapotot is jelzi.
 - Repó: https://github.com/${ADAT_REPO}
 - Nyers szöveg (Markdown): ${RAW}/jogszabalyok/{slug}/szoveg.md
 - Jogszabály-index: ${RAW}/index/jogszabalyok.json — [{slug, documentId, megjeloles, cim, rovidites}]
-- Időállapot-térkép: ${RAW}/index/allapotok.json — slugonként [{datum, verzio, sha}] (3+ MB; egy törvényhez: ${RAW}/jogszabalyok/{slug}/allapotok.json)
+- Időállapot-térkép: ${RAW}/index/allapotok.json — slugonként [{datum, verzio, sha, modositok?}] — a modositok (a módosító jogszabályok megjelölései) opcionális, csak az újonnan felvett időállapotoknál van (3+ MB; egy törvényhez: ${RAW}/jogszabalyok/{slug}/allapotok.json)
 - Felvételi napló: ${RAW}/index/felvetel/{ÉÉÉÉ-HH}.jsonl — soronként {felveve, slug, datum, sha}: mikor került be egy időállapot
 - Agent-útmutató a klónozott repóhoz: https://github.com/${ADAT_REPO}/blob/main/AGENTS.md
 - Egy múltbeli állapot szövege: https://raw.githubusercontent.com/${ADAT_REPO}/{sha}/jogszabalyok/{slug}/szoveg.md

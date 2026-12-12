@@ -1,9 +1,20 @@
 // Paraméter-sémák. Az MCP-tool tipizált értékeket kap (boolean, number), a
 // REST query-string mindent szövegként — ezért két alak, közös leírásokkal.
+//
+// A `hatalybalepes` sémái a saját moduljukból jönnek (semak-hatalybalepes.ts), itt
+// csak a jegyzékbe kerülnek. A `szakasz_tortenet` sémái (semak-tortenet.ts) NEM
+// vehetők fel ide: az a modul innen importálja a `LEIRAS`-t, a visszaimport
+// körkörös lenne, és a modul betöltésekor hibát adna. Azt a hívók közvetlenül a
+// semak-tortenet.ts-ből importálják.
 
 import { z } from "zod";
 import { ervenyesDatum } from "./datum";
 import { KORLAT } from "./kozos";
+import {
+  HATALYBALEPES_LEIRAS,
+  HATALYBALEPES_MCP,
+  HATALYBALEPES_REST,
+} from "./semak-hatalybalepes";
 
 const L = {
   q: "Keresőkifejezés vagy hivatkozás: „termőföld elővásárlási jog”, „Ptk. 6:272. §”, „2013. évi CXXII. törvény 18. §”, „Fftv.”",
@@ -67,6 +78,7 @@ export const MCP = {
     ig: datum.describe(L.ig),
     horgony: szoveg().optional().describe(L.diffHorgony),
   }),
+  hatalybalepes: HATALYBALEPES_MCP,
 };
 
 export const REST = {
@@ -99,6 +111,7 @@ export const REST = {
     ig: datum,
     horgony: szoveg().optional(),
   }),
+  hatalybalepes: HATALYBALEPES_REST,
 };
 
-export const LEIRAS = L;
+export const LEIRAS = { ...L, hatalybalepes: HATALYBALEPES_LEIRAS };
