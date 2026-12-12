@@ -25,7 +25,8 @@ interface Props {
   elott?: string;
 }
 
-const HORGONY_MINTA = /^[a-z0-9-]+$/;
+// a hossz korlátja a REST-sémáéval egyezik (lib/api/semak-tortenet.ts)
+const HORGONY_MINTA = /^[a-z0-9-]{1,200}$/;
 
 /** érvénytelen horgony vagy dátum, ismeretlen jogszabály vagy § → 404; a metaadat és az oldal egyszer tölti be */
 export const tortenetBetolt = cache(

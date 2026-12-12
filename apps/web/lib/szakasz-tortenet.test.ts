@@ -5,7 +5,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ablakValaszt,
+  jegyzekKeres,
+  kivonatSor,
   lepesekOsszeallit,
+  paragrafusFutamok,
+  szovegForrasok,
   TORTENET_ALAP,
   TORTENET_MAX,
   tortenetLimit,
@@ -109,4 +113,89 @@ test("lépések alap nélkül: a jogszabály első időállapota `uj`, előző d
   ]);
   // az első időállapotban még nem létező § ott nem ad lépést
   assert.deepEqual(lepesekOsszeallit([{ datum: "2020-01-01", szoveg: null }], false), []);
+});
+
+const JEGYZEK = {
+  cimsoros: [
+    ["i-fejezet", "k0"],
+    ["18-sz-elovasarlasi-jog", "k1"],
+    ["18-sz-elovasarlasi-jog-2", "k2"],
+    ["180-sz", "k3"],
+  ] as [string, string][],
+  cimsorNelkuli: [
+    ["18. §", "k4"],
+    ["19. §", "k5"],
+  ] as [string, string][],
+};
+
+test("jegyzék: horgonyra csak pontos egyezés, ismeretlen horgony → null", () => {
+  assert.deepEqual(jegyzekKeres(JEGYZEK, { horgony: "180-sz" }), { horgony: "180-sz", kivonat: "k3" });
+  assert.equal(jegyzekKeres(JEGYZEK, { horgony: "18-sz" }), null);
+  assert.equal(jegyzekKeres(JEGYZEK, { horgony: "nincs-ilyen" }), null);
+  // a §-szám kulcsa nem horgony
+  assert.equal(jegyzekKeres(JEGYZEK, { horgony: "19. §" }), null);
+});
+
+test("jegyzék: §-számra a címsoros szakasz nyer (előtag, első találat), utána a címsor nélküli §", () => {
+  assert.deepEqual(jegyzekKeres(JEGYZEK, { paragrafus: "18. §", elotag: "18-sz" }), {
+    horgony: "18-sz-elovasarlasi-jog",
+    kivonat: "k1",
+  });
+  assert.deepEqual(jegyzekKeres(JEGYZEK, { paragrafus: "180. §", elotag: "180-sz" }), {
+    horgony: "180-sz",
+    kivonat: "k3",
+  });
+  assert.deepEqual(jegyzekKeres(JEGYZEK, { paragrafus: "19. §", elotag: "19-sz" }), {
+    paragrafus: "19. §",
+    kivonat: "k5",
+  });
+  assert.equal(jegyzekKeres(JEGYZEK, { paragrafus: "1. §", elotag: "1-sz" }), null);
+});
+
+test("címsor nélküli §-futamok: headingig vagy a következő §-ig, az első előfordulás nyer", () => {
+  const md = [
+    "# Törvény",
+    "## Alcím",
+    "bevezető sor",
+    "1. § (1) Első.",
+    "",
+    "(2) Második.",
+    "2/A. § Kettő per a.",
+    "### 3. § [Címsoros]",
+    "törzs",
+    "6:4. § Hat.",
+    "folytatás",
+    "1. § Másodpéldány.",
+    "ez már nem tartozik sehová",
+    "10. §-ban foglaltak szerint",
+  ].join("\n");
+  assert.deepEqual(paragrafusFutamok(md), [
+    { paragrafus: "1. §", szoveg: "1. § (1) Első.\n(2) Második." },
+    { paragrafus: "2/A. §", szoveg: "2/A. § Kettő per a." },
+    { paragrafus: "6:4. §", szoveg: "6:4. § Hat.\nfolytatás" },
+  ]);
+  assert.deepEqual(paragrafusFutamok("#### 6:272. § [Megbízás]\nszöveg"), []);
+});
+
+test("kivonatsor: a hiányzó vagy más azonosítón álló § `null`", () => {
+  const talalatok = [
+    null,
+    { horgony: "18-sz-regi-cim", kivonat: "a" },
+    { horgony: "18-sz", kivonat: "b" },
+    { paragrafus: "18. §", kivonat: "c" },
+  ];
+  assert.deepEqual(kivonatSor(talalatok, { horgony: "18-sz" }), [null, null, "b", null]);
+  assert.deepEqual(kivonatSor(talalatok, { paragrafus: "18. §" }), [null, null, null, "c"]);
+});
+
+test("szövegforrás: azonos kivonatú állapotok egy közös (az utolsó) állapotból olvasnak", () => {
+  // 12 vizsgált + 1 alap időállapot, 2 változás → 3 szöveg, nem 13
+  const kivonatok = [..."aaaaabbbbcccc"];
+  const forrasok = szovegForrasok(kivonatok);
+  assert.deepEqual(forrasok, [4, 4, 4, 4, 4, 8, 8, 8, 8, 12, 12, 12, 12]);
+  assert.equal(new Set(forrasok).size, 3);
+  // eltűnik, majd változatlanul visszatér: egy forrás elég
+  assert.deepEqual(szovegForrasok(["a", null, "a"]), [2, null, 2]);
+  // ismeretlen horgony: egyetlen szöveg sem kell
+  assert.deepEqual(szovegForrasok([null, null, null]), [null, null, null]);
 });

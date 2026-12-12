@@ -680,9 +680,13 @@ művelet, kulcs nélkül, ugyanabban a Next appban (az első négy 2026-09-16 ó
   `valtozasok` 15 perc, `kereses` 1 óra, `diff` 1 nap; `szakasz` múltbeli `datum`-mal
   1 nap, mai vagy jövőbeli `datum`-mal 15 perc, `datum` nélkül 1 óra
   (`apps/web/lib/api/cache-ido.ts`); `szakasz-tortenet` 1 óra, `hatalybalepes` 1 óra (a
-  route-fájljukban rögzítve). A `szakasz-tortenet` a §-kivágásokat SHA szerint,
-  lejárat nélkül tartja az adat-cache-ben. Az 512 KiB-nál nagyobb kivágásokat
-  gyorsítótárazás nélkül adja vissza. A `/hatalybalepes` oldal, a `/hatalybalepes.xml` és a
+  route-fájljukban rögzítve). A `szakasz-tortenet` két dolgot tart SHA szerint,
+  lejárat nélkül az adat-cache-ben: időállapotonként egy kompakt §-jegyzéket (kulcs: SHA és
+  slug; horgony vagy §-szám → a § szövegének rövid kivonata) és a §-kivágásokat (kulcs: SHA,
+  slug és a § azonosítója). A jegyzék a teljes szövegből egyszer épül; utána az ismeretlen
+  horgony letöltés és új cache-bejegyzés nélkül 404, a § szövegét pedig csak
+  tartalomváltozatonként egyszer kell kivágni, nem időállapotonként. Az 512 KiB-nál nagyobb
+  jegyzéket vagy kivágást gyorsítótárazás nélkül adja vissza. A `/hatalybalepes` oldal, a `/hatalybalepes.xml` és a
   `/jogszabaly/<slug>/szakasz…` oldalak 6 órás `revalidate`-tel futnak. Ha a webhook elromlik, a 6 órás revalidate
   továbbra is frissít.
 - **Deploy-változás:** a `workspace:*` függőség miatt a Vercel-projekt root directory-ja

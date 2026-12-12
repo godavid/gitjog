@@ -2,8 +2,10 @@
 // hívásban — a teljes törvény diffjeinek végigkattintása helyett. A párosítás
 // kulcsa a horgony, a lépés szókészlete és a blokkok számítása a `szakaszDiff`-é.
 
+import { createHash } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import {
+  paragrafusHorgony,
   paragrafusKivag,
   szakaszKeres,
   szakaszokraBont,
@@ -12,7 +14,18 @@ import {
   type SzakaszValtozasTipus,
 } from "@gitjog/szoveg";
 import { CACHE_VERZIO, getAllapotokSlug, getSzovegAt } from "@/lib/adat";
-import { ablakValaszt, lepesekOsszeallit, tortenetLimit } from "@/lib/szakasz-tortenet";
+import {
+  ablakValaszt,
+  jegyzekKeres,
+  kivonatSor,
+  lepesekOsszeallit,
+  paragrafusFutamok,
+  szovegForrasok,
+  tortenetLimit,
+  type AllapotJegyzek,
+  type SzakaszCel,
+  type SzakaszKerdes,
+} from "@/lib/szakasz-tortenet";
 import {
   ApiHiba,
   diffUrl,
@@ -70,19 +83,64 @@ interface Kivagas {
 
 /** ennyi forrásszöveg jön egyszerre a raw GitHubról (429 ellen) */
 const PARHUZAM = 4;
+/** a Next adat-cache 2 MB-os korlátja alatt bőven: ennél nagyobb érték nem kerül bele */
+const MAX_BEJEGYZES = 512 * 1024;
 
-// Egyetlen címsor alatt akár a teljes melléklet is állhat. A nagy kivágást
+// Egyetlen címsor alatt akár a teljes melléklet is állhat. A túl nagy értéket
 // a gyorsítótár megkerülésével, csonkítás nélkül adjuk vissza.
-class NagyKivagas extends Error {
-  constructor(readonly kivagas: Kivagas) {
-    super("A szakasz túl nagy a gyorsítótárhoz");
+class TulNagy extends Error {
+  constructor(readonly ertek: unknown) {
+    super("Az érték túl nagy a gyorsítótárhoz");
   }
 }
 
+function meretOr<T>(ertek: T): T {
+  if (Buffer.byteLength(JSON.stringify(ertek)) > MAX_BEJEGYZES) throw new TulNagy(ertek);
+  return ertek;
+}
+
+async function nagyotIs<T>(keres: () => Promise<T>): Promise<T> {
+  try {
+    return await keres();
+  } catch (e) {
+    if (e instanceof TulNagy) return e.ertek as T;
+    throw e;
+  }
+}
+
+async function szovegVagy404(sha: string, slug: string): Promise<string> {
+  const md = await getSzovegAt(sha, slug);
+  if (md === null) throw new ApiHiba(404, `Hiányzó szöveg: ${slug} @ ${sha}`);
+  return md;
+}
+
+/** 60 bites kivonat: csak ugyanannak a §-nak a szomszédos időállapotait veti össze */
+function kivonat(szoveg: string): string {
+  return createHash("sha256").update(szoveg).digest("base64url").slice(0, 10);
+}
+
+// Időállapotonként EGY bejegyzés, a kért §-tól függetlenül: a nem létező horgony
+// ebből derül ki, így ismeretlen horgonyra sem szöveg nem töltődik le, sem új
+// cache-bejegyzés nem keletkezik.
+const allapotJegyzek = unstable_cache(
+  async (sha: string, slug: string): Promise<AllapotJegyzek> => {
+    const md = await szovegVagy404(sha, slug);
+    return meretOr({
+      cimsoros: szakaszokraBont(md, "\n")
+        .filter((s) => s.horgony !== "")
+        .map((s): [string, string] => [s.horgony, kivonat(s.szoveg)]),
+      cimsorNelkuli: paragrafusFutamok(md).map((f): [string, string] => [f.paragrafus, kivonat(f.szoveg)]),
+    });
+  },
+  ["szakasz-tortenet-jegyzek", CACHE_VERZIO],
+  { revalidate: false },
+);
+
+// Csak olyan (sha, §) párra hívjuk, amelyet az időállapot jegyzéke tartalmaz:
+// a kulcsok száma a valódi §-okéval korlátos.
 const szakaszKivag = unstable_cache(
   async (sha: string, slug: string, horgony?: string, paragrafus?: string): Promise<Kivagas | null> => {
-    const md = await getSzovegAt(sha, slug);
-    if (md === null) throw new ApiHiba(404, `Hiányzó szöveg: ${slug} @ ${sha}`);
+    const md = await szovegVagy404(sha, slug);
     const szakaszok = szakaszokraBont(md, "\n");
     const sz = horgony
       ? szakaszok.find((s) => s.horgony === horgony)
@@ -91,9 +149,7 @@ const szakaszKivag = unstable_cache(
     const kivagas = sz
       ? { horgony: sz.horgony, cim: sz.cim, szoveg: sz.szoveg }
       : !horgony && paragrafus ? paragrafusKivag(md, paragrafus) : null;
-    if (!kivagas) return null;
-    if (Buffer.byteLength(JSON.stringify(kivagas)) > 512 * 1024) throw new NagyKivagas(kivagas);
-    return kivagas;
+    return kivagas ? meretOr(kivagas) : null;
   },
   ["szakasz-tortenet", CACHE_VERZIO],
   { revalidate: false },
@@ -105,6 +161,9 @@ export async function szakaszTortenetApi(p: SzakaszTortenetParam): Promise<Szaka
   const szam = p.paragrafus?.trim().match(/^(\d{1,5}(?::\d{1,5})?(?:\/[a-z])?)\.?\s*§?$/i)?.[1];
   if (!p.horgony && !szam) throw new ApiHiba(400, "Érvénytelen §-szám", "paragrafus");
   const paragrafus = !p.horgony && szam ? `${szam.toUpperCase()}. §` : undefined;
+  const kerdes: SzakaszKerdes = paragrafus
+    ? { paragrafus, elotag: paragrafusHorgony(paragrafus) }
+    : { horgony: p.horgony };
 
   const tetel = await jogszabalyVagy404(p.slug);
   const allapotok = await getAllapotokSlug(p.slug);
@@ -120,19 +179,32 @@ export async function szakaszTortenetApi(p: SzakaszTortenetParam): Promise<Szaka
   }
   const sor = alap ? [alap, ...vizsgalt] : vizsgalt; // legrégebbi elöl
 
-  const kivag = async ({ sha }: { sha: string }) => {
-    try {
-      return await szakaszKivag(sha, p.slug, p.horgony, paragrafus);
-    } catch (e) {
-      if (e instanceof NagyKivagas) return e.kivagas;
-      throw e;
-    }
-  };
-  const kivagasok = await korlatozottParhuzam(sor, PARHUZAM, kivag);
+  const jegyzek = (sha: string) => nagyotIs(() => allapotJegyzek(sha, p.slug));
+  const kivag = (sha: string, c: SzakaszCel) =>
+    nagyotIs(() => szakaszKivag(sha, p.slug, c.horgony, c.horgony ? undefined : c.paragrafus));
+
+  const talalatok = (await korlatozottParhuzam(sor, PARHUZAM, ({ sha }) => jegyzek(sha))).map((j) =>
+    jegyzekKeres(j, kerdes),
+  );
+  const celIndex = talalatok.findLastIndex((t) => t !== null);
+  const celTalalat = talalatok[celIndex] ?? null;
+  // Teljes szöveg csak tartalomváltozatonként egyszer kell: a változatlan
+  // időállapotok a jegyzék kivonatából derülnek ki.
+  const forrasok = szovegForrasok(celTalalat ? kivonatSor(talalatok, celTalalat) : talalatok.map(() => null));
+  const egyedi = [...new Set(forrasok.flatMap((i) => (i === null ? [] : [i])))];
+  const kivagasok = new Map<number, Kivagas | null>();
+  (await korlatozottParhuzam(egyedi, PARHUZAM, (i) => kivag(sor[i]!.sha, celTalalat!))).forEach((k, n) =>
+    kivagasok.set(egyedi[n]!, k),
+  );
+
+  let cel = kivagasok.get(celIndex) ?? null;
   // A § eltűnhet, majd azonos horgonyon visszatérhet. Ilyenkor a köztes
   // üres ablakon is tovább lehet lapozni, ha a legutolsó szövegből ismerjük.
-  const cel = kivagasok.findLast((k) => k !== null) ??
-    (p.elott ? await kivag(allapotok.at(-1)!) : null);
+  if (!celTalalat && p.elott) {
+    const { sha } = allapotok.at(-1)!;
+    const utolso = jegyzekKeres(await jegyzek(sha), kerdes);
+    if (utolso) cel = await kivag(sha, utolso);
+  }
   if (!cel) {
     throw new ApiHiba(
       404,
@@ -145,9 +217,8 @@ export async function szakaszTortenetApi(p: SzakaszTortenetParam): Promise<Szaka
   const allapotTerkep = new Map(sor.map((a) => [a.datum, a]));
   const lepesek = lepesekOsszeallit(
     sor.map((a, i) => {
-      const k = kivagasok[i];
-      const azonos = cel.paragrafus ? k?.paragrafus === cel.paragrafus : k?.horgony === cel.horgony;
-      return { datum: a.datum, szoveg: k && azonos ? k.szoveg : null };
+      const forras = forrasok[i] ?? null;
+      return { datum: a.datum, szoveg: forras === null ? null : kivagasok.get(forras)?.szoveg ?? null };
     }),
     alap !== null,
   ).map((l): SzakaszTortenetLepes => {
