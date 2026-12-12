@@ -54,6 +54,9 @@ async function sitemapUrlok(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily",
       priority: 0.9,
     },
+    // az előrejelzés naponta változhat, és nem az időállapotok dátumához kötött:
+    // lastmod nélkül megy ki
+    { url: `${OLDAL_URL}/hatalybalepes`, changeFrequency: "daily", priority: 0.7 },
     {
       url: `${OLDAL_URL}/adatok`,
       lastModified: globalis,
