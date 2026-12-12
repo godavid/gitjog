@@ -3,11 +3,11 @@
 # It never touches production: GET only, and the failing cases target https://monitoring-proof.invalid
 # (RFC 2606: the name never resolves). Production releases and rollbacks are not started.
 #
-# Adapted copy for godavid/gitjog (the header above names the release it was copied from):
-#   - godavid/gitjog is public and cannot call the internal repo: the smoke job uses the vendored
-#     ./.github/workflows/post-deploy-smoke.yml (vendor-sync, same release).
-#   - No Checkly in gitjog: the checkly-* cases and the checkly job are removed.
-#   - GitHub-hosted runner (public repo): runner '"ubuntu-latest"'.
+# A godavid/gitjog-ra igazított másolat (a fenti fejléc a kiadást nevezi meg, ahonnan másoltuk):
+#   - A godavid/gitjog publikus, a belső repót nem hívhatja: a smoke job a vendorolt
+#     ./.github/workflows/post-deploy-smoke.yml-t használja (vendor-sync, ugyanaz a kiadás).
+#   - A gitjogban nincs Checkly: a checkly-* esetek és a checkly job kimaradtak.
+#   - GitHub-hosted runner (publikus repo): runner '"ubuntu-latest"'.
 #   - issue-title: "monitoring proof: post-deploy smoke".
 #
 # Cases (workflow_dispatch input `case`):
@@ -107,11 +107,11 @@ jobs:
     permissions:
       contents: read
       issues: write
-    # Vendored copy of Remeny-Farm/ci-workflows .github/workflows/post-deploy-smoke.yml v1.2.3
+    # A Remeny-Farm/ci-workflows .github/workflows/post-deploy-smoke.yml v1.2.3 vendorolt másolata
     # (1de76632dff35ccb46c793ac4d5bd3b47cd1bcf1).
     uses: ./.github/workflows/post-deploy-smoke.yml
     with:
-      # GitHub-hosted runner (public repo).
+      # GitHub-hosted runner (publikus repo).
       runner: '"ubuntu-latest"'
       config: .monitoring/smoke.json
       base-url: ${{ inputs.case == 'smoke-failure' && 'https://monitoring-proof.invalid' || inputs.base-url }}
@@ -127,7 +127,7 @@ jobs:
     name: smoke verdict (${{ inputs.case }})
     needs: smoke
     if: ${{ !cancelled() && (inputs.case == 'smoke-failure' || inputs.case == 'smoke-pass' || inputs.case == 'red-issue') }}
-    # Secret-free, GitHub-hosted runner (public repo).
+    # Titokmentes, GitHub-hosted runner (publikus repo).
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
