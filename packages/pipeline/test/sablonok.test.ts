@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENTS_MD, LICENSE_HU_MD, LICENSE_TXT, README_MD } from "../src/sablonok.js";
+import { AGENTS_MD, DISCLAIMER_MD, LICENSE_HU_MD, LICENSE_TXT, README_MD } from "../src/sablonok.js";
 
 describe("AGENTS_MD (az adat-repo agent-útmutatója)", () => {
   it("nem állítja, hogy a HEAD a hatályos állapot", () => {
@@ -48,5 +48,30 @@ describe("README_MD, LICENSE_TXT, LICENSE_HU_MD (backfill-magok)", () => {
   });
   it("van magyar licenc-magyarázat", () => {
     expect(LICENSE_HU_MD.length).toBeGreaterThan(0);
+  });
+});
+
+describe("hiteles jogforrás: csak a Magyar Közlöny (Jat. 25. § (1))", () => {
+  const magyar = { README_MD, DISCLAIMER_MD, LICENSE_HU_MD };
+  for (const [nev, szoveg] of Object.entries(magyar)) {
+    it(`${nev}: a Nemzeti Jogszabálytárt nem nevezi hitelesnek, a Magyar Közlönyt igen`, () => {
+      const egysorban = szoveg.replace(/\s+/g, " ");
+      expect(egysorban).toContain("Magyar Közlöny");
+      expect(egysorban).not.toMatch(/hiteles (jogforrás|forrás|szöveg)[^.]*(njt\.jog\.gov\.hu|Nemzeti Jogszabálytár) és a Magyar Közlöny/);
+      expect(egysorban).not.toMatch(/(njt\.jog\.gov\.hu|Nemzeti Jogszabálytár)\)? és a Magyar Közlöny/);
+    });
+  }
+  it("a README és a DISCLAIMER a Jat. 25. § (1) és 29. § szakaszra hivatkozik", () => {
+    for (const szoveg of [README_MD, DISCLAIMER_MD]) {
+      const egysorban = szoveg.replace(/\s+/g, " ");
+      expect(egysorban).toContain("25. § (1) bekezdés");
+      expect(egysorban).toContain("29. §-a");
+    }
+  });
+  it("az AGENTS_MD sem nevezi hitelesnek az njt-t", () => {
+    const egysorban = AGENTS_MD.replace(/\s+/g, " ");
+    expect(egysorban).not.toContain("the authentic text is there and in Magyar Közlöny");
+    expect(egysorban).toContain("only the Magyar Közlöny");
+    expect(egysorban).toContain("§ 25(1)");
   });
 });

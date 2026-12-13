@@ -94,7 +94,9 @@ https://raw.githubusercontent.com/godavid/magyar-jog/main/jogszabalyok/<slug>/sz
 
 Ez a repó **tájékozódási és kutatási célra** készült, automatikus feldolgozással a
 [Nemzeti Jogszabálytár](https://njt.jog.gov.hu) publikus felületéből. **Nem hiteles
-szöveg** — a hiteles jogforrás a njt.jog.gov.hu és a Magyar Közlöny. Részletek:
+szöveg** — hiteles jogforrásként a jogalkotásról szóló törvény (Jat.) 25. § (1) bekezdése
+csak a Magyar Közlönyt nevezi meg; a njt.jog.gov.hu a Jat. 29. §-a szerinti
+jogszabálygyűjtemény, nem hiteles forrás. Részletek:
 [DISCLAIMER.md](DISCLAIMER.md).
 
 ## Frissítés
@@ -148,7 +150,9 @@ export const DISCLAIMER_MD = `# Jogi nyilatkozat
 1. **Nem hiteles jogforrás.** E repó tartalma automatikus feldolgozással készül a
    Nemzeti Jogszabálytár (njt.jog.gov.hu) publikus felületéből. A feldolgozás
    hibázhat; a szöveg eltérhet a hivatalos szövegtől. Hiteles forrás kizárólag a
-   Nemzeti Jogszabálytár és a Magyar Közlöny.
+   Magyar Közlöny (a jogalkotásról szóló 2010. évi CXXX. törvény, a Jat. 25. § (1)
+   bekezdése szerint); a Nemzeti Jogszabálytár a Jat. 29. §-a szerinti
+   jogszabálygyűjtemény, nem hiteles forrás.
 2. **Nem jogi tanácsadás.** A repó és a hozzá tartozó weboldal tájékozódási,
    kutatási és oktatási célt szolgál. Jogi kérdésben mindig az elsődleges
    forrást és szakembert kell megkérdezni.
@@ -318,8 +322,8 @@ A crawler és a weboldal külön repóban él:
 
 A licenc a felhasználás jogát rendezi, a tartalom helyességét nem szavatolja.
 Ez a repó **nem hiteles jogforrás**: automatikus feldolgozással készül, hibázhat.
-A hiteles szöveg a [Nemzeti Jogszabálytár](https://njt.jog.gov.hu) és a Magyar
-Közlöny. Részletek: [DISCLAIMER.md](DISCLAIMER.md).
+Hiteles forrás kizárólag a Magyar Közlöny; a
+[Nemzeti Jogszabálytár](https://njt.jog.gov.hu) nem hiteles gyűjtemény. Részletek: [DISCLAIMER.md](DISCLAIMER.md).
 `;
 
 export const GITATTRIBUTES = `* text=auto eol=lf
@@ -353,8 +357,9 @@ Parliament** (4,300+ acts, 1827–today), maintained as a git repository:
 
 Key names are ASCII (no accents): \`datum\`, \`felveve\`, \`verzio\`, \`modositok\`, \`megjeloles\`, \`cim\`, \`rovidites\`, \`kovetkezo_felveve_utan\`.
 
-**Not an authentic source of law.** Derived automatically from https://njt.jog.gov.hu; the
-authentic text is there and in Magyar Közlöny. Say so when you quote it. Public domain (CC0).
+**Not an authentic source of law.** Derived automatically from https://njt.jog.gov.hu, which is
+itself not authentic: under Jat. (Act CXXX of 2010) § 25(1) only the Magyar Közlöny (the Official
+Gazette) is. Say so when you quote it. Public domain (CC0).
 
 ## What HEAD means
 
