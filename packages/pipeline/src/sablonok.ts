@@ -95,7 +95,7 @@ https://raw.githubusercontent.com/godavid/magyar-jog/main/jogszabalyok/<slug>/sz
 Ez a repó **tájékozódási és kutatási célra** készült, automatikus feldolgozással a
 [Nemzeti Jogszabálytár](https://njt.jog.gov.hu) publikus felületéből. **Nem hiteles
 szöveg** — hiteles jogforrásként a jogalkotásról szóló törvény (Jat.) 25. § (1) bekezdése
-csak a Magyar Közlönyt nevezi meg; a njt.jog.gov.hu a Jat. 29. §-a szerinti
+csak a Magyar Közlönyt nevezi meg; az njt.jog.gov.hu a Jat. 29. §-a szerinti
 jogszabálygyűjtemény, nem hiteles forrás. Részletek:
 [DISCLAIMER.md](DISCLAIMER.md).
 

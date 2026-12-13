@@ -57,10 +57,14 @@ describe("hiteles jogforrás: csak a Magyar Közlöny (Jat. 25. § (1))", () => 
     it(`${nev}: a Nemzeti Jogszabálytárt nem nevezi hitelesnek, a Magyar Közlönyt igen`, () => {
       const egysorban = szoveg.replace(/\s+/g, " ");
       expect(egysorban).toContain("Magyar Közlöny");
-      expect(egysorban).not.toMatch(/hiteles (jogforrás|forrás|szöveg)[^.]*(njt\.jog\.gov\.hu|Nemzeti Jogszabálytár) és a Magyar Közlöny/);
       expect(egysorban).not.toMatch(/(njt\.jog\.gov\.hu|Nemzeti Jogszabálytár)\)? és a Magyar Közlöny/);
     });
   }
+  it("a LICENSE_HU_MD és a DISCLAIMER_MD kimondja: hiteles forrás kizárólag a Magyar Közlöny", () => {
+    for (const szoveg of [LICENSE_HU_MD, DISCLAIMER_MD]) {
+      expect(szoveg.replace(/\s+/g, " ")).toContain("Hiteles forrás kizárólag a Magyar Közlöny");
+    }
+  });
   it("a README és a DISCLAIMER a Jat. 25. § (1) és 29. § szakaszra hivatkozik", () => {
     for (const szoveg of [README_MD, DISCLAIMER_MD]) {
       const egysorban = szoveg.replace(/\s+/g, " ");
