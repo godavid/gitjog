@@ -14,17 +14,22 @@ export interface FelvettAllapot {
  * @param felvettek a naplóból a bejelentési ablakba eső sorok
  * @param elozoDatum egy jogszabály adott időállapotát megelőző állapot dátuma, vagy
  *   `null`, ha ez a jogszabály hatálybalépése (vagy nem található)
+ * @param kovetkezoDatum az adott időállapotot követő állapot dátuma, vagy `null`: egy
+ *   késve felvett köztes állapotnál ennek a diff-oldala is új
  */
 export function indexNowUrlok(
   oldalUrl: string,
   felvettek: FelvettAllapot[],
   elozoDatum: (slug: string, datum: string) => string | null,
+  kovetkezoDatum: (slug: string, datum: string) => string | null = () => null,
 ): string[] {
   const urlok: string[] = [];
   for (const { slug, datum } of felvettek) {
     urlok.push(`${oldalUrl}/jogszabaly/${slug}`);
     const elozo = elozoDatum(slug, datum);
     if (elozo) urlok.push(`${oldalUrl}/jogszabaly/${slug}/diff/${elozo}/${datum}`);
+    const kovetkezo = kovetkezoDatum(slug, datum);
+    if (kovetkezo) urlok.push(`${oldalUrl}/jogszabaly/${slug}/diff/${datum}/${kovetkezo}`);
   }
   if (felvettek.length === 0) return urlok;
   // a változás-lista és a feed is frissül minden ilyen napon

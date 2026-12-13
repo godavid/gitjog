@@ -66,6 +66,9 @@ export function retegValtozasSlugok(
   uj: RetegTerkep,
   listaIndex: IndexTetel[],
 ): string[] {
+  // Üres régi térkép (hiányzó enumeralas.json): nincs viszonyítási alap, a teljes
+  // újraépítés dolga ez, nem egy napi delté.
+  if (Object.keys(regi).length === 0) return [];
   const hatalyos = (terkep: RetegTerkep, id: string) => terkep[id] !== "lezart";
   return listaIndex
     .filter((t) => hatalyos(regi, t.documentId) !== hatalyos(uj, t.documentId))

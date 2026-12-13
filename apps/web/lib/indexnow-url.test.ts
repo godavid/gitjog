@@ -19,6 +19,17 @@ test("a késve felvett, régi hatálybalépésű állapot is bekerül a bejelent
   ]);
 });
 
+test("a késve felvett köztes állapotnál a következő állapottal képzett diff-oldal is új", () => {
+  const urlok = indexNowUrlok(
+    OLDAL,
+    [{ slug: "x", datum: "2019-01-01" }],
+    () => "2018-07-01",
+    () => "2020-01-01",
+  );
+  assert.ok(urlok.includes(`${OLDAL}/jogszabaly/x/diff/2018-07-01/2019-01-01`));
+  assert.ok(urlok.includes(`${OLDAL}/jogszabaly/x/diff/2019-01-01/2020-01-01`));
+});
+
 test("hatálybalépésnél nincs diff-oldal, és nincs felvett állapotnál nincs bejelentés", () => {
   assert.deepEqual(
     indexNowUrlok(OLDAL, [{ slug: "x", datum: "2026-12-10" }], () => null).filter((u) => u.includes("/diff/")),

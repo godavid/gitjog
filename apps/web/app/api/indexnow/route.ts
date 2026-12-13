@@ -40,11 +40,17 @@ export async function GET(request: Request) {
     const listak = await Promise.all(csoport.map((slug) => getAllapotokSlug(slug, "friss")));
     csoport.forEach((slug, j) => allapotok.set(slug, listak[j]!));
   }
-  const urlok = indexNowUrlok(OLDAL_URL, felvettek, (slug, datum) => {
+  const szomszed = (slug: string, datum: string, eltolas: -1 | 1): string | null => {
     const lista = allapotok.get(slug) ?? [];
     const i = lista.findIndex((a) => a.datum === datum);
-    return i > 0 ? lista[i - 1]!.datum : null;
-  });
+    return i === -1 ? null : (lista[i + eltolas]?.datum ?? null);
+  };
+  const urlok = indexNowUrlok(
+    OLDAL_URL,
+    felvettek,
+    (slug, datum) => szomszed(slug, datum, -1),
+    (slug, datum) => szomszed(slug, datum, 1),
+  );
 
   const eredmeny = await indexNowBekuldes(urlok);
   return Response.json({ hatar, valtozas: felvettek.length, ...eredmeny });

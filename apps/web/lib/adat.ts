@@ -239,8 +239,9 @@ export async function getAllapotokSlug(slug: string, mod: Mod = "napi"): Promise
  * egyes jogszabályoknál 2 MB fölé nőhet (a legnagyobb ismert 2,3 MB), és a Next
  * adat-cache a fölötti választ nem tárolja el — a korábbi, még beférő bejegyzés
  * viszont stale-ként visszajönne, és a jogszabály hetekig a régi szöveget
- * mutatná. A hívók statikusan (ISR) vagy kis, cache-elt eredményen keresztül
- * használják, ezért a nagy szöveg nem kerül minden kérésnél letöltésre.
+ * mutatná. A jogszabály-oldal `force-static` (ISR), a `szoveg.md` route `force-static`,
+ * a § oldal kis `unstable_cache`-eredményt tart; a REST és az MCP `szakasz` és
+ * `kereses` hívásai viszont kérésenként letöltik (REST-en a CDN `s-maxage` fedi).
  */
 export async function getSzoveg(slug: string): Promise<string | null> {
   return rawFetch(`main/jogszabalyok/${slug}/szoveg.md`, "friss");

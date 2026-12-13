@@ -84,7 +84,13 @@ describe("retegValtozasSlugok", () => {
     ).toEqual([]);
   });
 
-  it("az ismeretlen (hiányzó) régi besorolás hatályosnak számít", () => {
-    expect(retegValtozasSlugok({}, { [TETEL.documentId]: "lezart" }, [TETEL])).toEqual([TETEL.slug]);
+  it("az ismeretlen (hiányzó) tétel a régi térképben hatályosnak számít", () => {
+    expect(
+      retegValtozasSlugok({ [MASIK.documentId]: "aktiv" }, { [MASIK.documentId]: "aktiv", [TETEL.documentId]: "lezart" }, [TETEL, MASIK]),
+    ).toEqual([TETEL.slug]);
+  });
+
+  it("üres régi térképnél nincs viszonyítási alap: nem indexel újra mindent", () => {
+    expect(retegValtozasSlugok({}, { [TETEL.documentId]: "lezart" }, [TETEL])).toEqual([]);
   });
 });
