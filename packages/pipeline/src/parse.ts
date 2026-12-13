@@ -242,6 +242,7 @@ export const ISMERT_OSZTALYOK = new Set([
   "ketbetusAlPont",
   "ketbetusAlPontNyito",
   "ketbetusAlPontZaro",
+  "pont",
   "pontZaro",
   "tagolo",
   "tagoloCim",

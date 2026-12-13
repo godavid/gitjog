@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   bekerultAllapot,
+  elozmenySzoveg,
+  type Elozmeny,
   helyreallitasKell,
+  igazoltRovidules,
   modositoBlokkValtozas,
   modositoTorveny,
   regebbiAllapot,
@@ -33,6 +36,11 @@ describe("módosító törvények kiürülése", () => {
   it("felismeri a módosító törvény címét", () => {
     expect(modositoTorveny("a környezetvédelemmel összefüggő törvények módosításáról")).toBe(true);
     expect(modositoTorveny("egyes törvények módosításáról ")).toBe(true);
+    expect(modositoTorveny("a közlekedés érdekében szükséges törvénymódosításokról")).toBe(true);
+    expect(modositoTorveny("a törvénymódosításokról szóló jelentésről")).toBe(false);
+  });
+  it("a 2026. évi LXI. törvénynél az egyező azonosító, dátum és hossz sem elég", () => {
+    expect(igazoltRovidules("2026-61-00-00", 2, "2026-10-23", "a".repeat(1087))).toBe(false);
   });
   it("nem téveszti össze az érdemi törvénnyel", () => {
     expect(modositoTorveny("a Büntető Törvénykönyvről")).toBe(false);
@@ -210,5 +218,86 @@ describe("anomáliás jogszabály mai bekerülése (#38)", () => {
   });
   it("több bekerült állapotnál a legújabb dönt", () => {
     expect(helyreallitasKell(["2026-01-01", "2026-04-01"], "2026-02-01")).toBe(false);
+  });
+});
+
+describe("elozmenySzoveg (terjedelem-őr viszonyítási alapja, #47)", () => {
+  // A napi delta ciklusát modellezi: a lemezen az utoljára kiírt szöveg áll,
+  // az ismert állapotok szövege az adat-repo commitjaiban (sha) van.
+  const szovegek: Record<string, string> = { shaK: "k".repeat(100_000) };
+  const olvasShabol = async (sha: string) => szovegek[sha]!;
+
+  /** a `mai` események (dátum szerint rendezve) lefuttatása; a riasztott dátumok listája */
+  async function futtat(ismert: Elozmeny[], mai: { datum: string; hossz: number }[]) {
+    const elozmenyek = ismert.map((e) => ({ ...e }));
+    let lemez: string | undefined = ismert.length > 0 ? szovegek["shaK"] : undefined;
+    const riasztott: string[] = [];
+    for (const { datum, hossz } of mai) {
+      const uj = "x".repeat(hossz);
+      const regi = await elozmenySzoveg(elozmenyek, datum, olvasShabol, async () => lemez);
+      if (regi !== undefined) {
+        try {
+          terjedelemEllenorzes(regi.length, uj.length, "teszt");
+        } catch (e) {
+          if (!(e instanceof TerjedelemAnomalia)) throw e;
+          riasztott.push(datum);
+          continue;
+        }
+      }
+      lemez = uj;
+      elozmenyek.push({ datum, szoveg: uj });
+    }
+    return riasztott;
+  }
+  const ismert: Elozmeny[] = [{ datum: "2026-02-01", sha: "shaK" }];
+
+  it("a késve bekerült régi állapot után a mai állapot nem kap hamis riasztást", async () => {
+    // d1 (2026-01-01) régebbi az ismertnél és rövid; d2 (ma) az ismerttel egyező méretű.
+    // A lemez szerint d1 → d2 duplázás lenne, a valódi előzményhez képest nincs változás.
+    const riasztott = await futtat(ismert, [
+      { datum: "2026-01-01", hossz: 30_000 },
+      { datum: "2026-03-01", hossz: 100_000 },
+    ]);
+    expect(riasztott).toEqual([]);
+  });
+  it("a késve bekerült régi állapot nem fedi el a mai állapot valódi anomáliáját", async () => {
+    // d2 40 000 kar: az ismert 100 000-hez képest anomália; a lemezen lévő d1-hez (40 000) nem az
+    const riasztott = await futtat(ismert, [
+      { datum: "2026-01-01", hossz: 40_000 },
+      { datum: "2026-03-01", hossz: 40_000 },
+    ]);
+    expect(riasztott).toEqual(["2026-03-01"]);
+  });
+  it("az ugyanebben a futásban bekerült előzményhez mér, ha nincs ismert állapot", async () => {
+    const riasztott = await futtat([], [
+      { datum: "2026-01-01", hossz: 100_000 },
+      { datum: "2026-03-01", hossz: 40_000 },
+    ]);
+    expect(riasztott).toEqual(["2026-03-01"]);
+  });
+  it("az indexben ismert közvetlen előzményt a sha-jából olvassa, nem a lemezről", async () => {
+    const szoveg = await elozmenySzoveg(ismert, "2026-03-01", olvasShabol, async () => "lemez");
+    expect(szoveg).toBe(szovegek["shaK"]);
+  });
+  it("több előzmény közül a dátum szerint közvetlenül megelőzőt választja", async () => {
+    const szoveg = await elozmenySzoveg(
+      [
+        { datum: "2026-01-01", szoveg: "régi" },
+        { datum: "2026-02-01", szoveg: "közvetlen" },
+        { datum: "2026-04-01", szoveg: "későbbi" },
+      ],
+      "2026-03-01",
+      olvasShabol,
+      async () => "lemez",
+    );
+    expect(szoveg).toBe("közvetlen");
+  });
+  it("előzmény nélkül (az új állapot a legrégebbi) nincs viszonyítási alap", async () => {
+    expect(await elozmenySzoveg(ismert, "2026-01-01", olvasShabol, async () => "lemez")).toBeUndefined();
+    expect(await elozmenySzoveg([], "2026-01-01", olvasShabol, async () => "lemez")).toBeUndefined();
+  });
+  it("sha és szöveg nélküli előzménynél a lemezre esik vissza", async () => {
+    const szoveg = await elozmenySzoveg([{ datum: "2026-01-01" }], "2026-03-01", olvasShabol, async () => "lemez");
+    expect(szoveg).toBe("lemez");
   });
 });

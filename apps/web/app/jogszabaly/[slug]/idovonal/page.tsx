@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import Modositok from "@/components/Modositok";
 import { evOf, getAllapotokSlug, getJogszabalyok } from "@/lib/adat";
 import { githubAtom } from "@/lib/csatornak";
 import { datumSzoveg } from "@/lib/datum";
@@ -89,6 +90,7 @@ export default async function IdovonalOldal({
                   szöveg ekkor
                 </a>
               </span>
+              <Modositok lista={a.modositok} jogszabalyok={jogszabalyok} />
             </li>
           );
         })}

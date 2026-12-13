@@ -120,8 +120,77 @@
   - **`index/kihagyottak.json` tisztítása.** A backfill kihagyási listájából a delta
     kiveszi az azóta bekerült jogszabályokat (`kihagyottak.ts`); csak akkor ír, ha
     változott, az index-commit része.
+- `labjegyzet.ts` — a módosító jogszabályok rögzítése (2026-12). A delta minden újonnan
+  felvett időállapotnál (`modositokSzamitasa()`, a terjedelem-őr után) a dátum szerint
+  megelőző állapot njt-alapoldalát is beolvassa. A `getSnapshotHtml` a lemezen nem
+  talált előzményre egy kérést indít, legfeljebb 15 másodperces határidővel. Az
+  előzmények letöltésére futásonként összesen öt perc jut. A delta ellenőrzi az előzmény
+  azonosítóját, megjelölését és hatálynapját, majd a két oldal lábjegyzeteinek
+  különbségéből kiolvassa az újonnan megjelent módosító törvények megjelölését.
+  - **Hol jelenik meg.** Az időállapot-bejegyzés opcionális `modositok: string[]` kulcsa
+    a `meta.json`-ban, a jogszabály `allapotok.json`-jában és az `index/allapotok.json`-ban;
+    a commit-üzenetben a `Forrás (njt):` rész után `Módosította:` blokk, jogszabályonként
+    egy `- <név>: <megjelölés>, <megjelölés>` sorral. A commit tárgysora nem változik. Érték
+    nélkül a kulcs és a blokk is hiányzik (nincs `null`, nincs üres tömb).
+  - **Hiba nem buktat.** Előző állapot hiánya, üres eredmény vagy bármilyen hiba
+    (letöltés, érvénytelen `verzio` az indexben) `console.warn`-t ad, és az időállapot
+    `modositok` nélkül kerül be; új hibaág a deltában nincs.
+  - **Az index-újraépítés megőrzi.** A lista minden újraépítése (`delta.ts` két helyen,
+    `commit.ts` `indexEpites()`) az `allapotTetel()`-en megy át, amely a meglévő értéket
+    átviszi; az index `sha`-ja továbbra sem kerül a `meta.json`-ba
+    (`packages/pipeline/test/commit.test.ts`).
+  - **Nincs visszatöltés.** A korábban felvett időállapotoknak nincs `modositok`
+    értéke, és a backfill sem állítja elő. A `--folytat` kihagyja a már indexelt
+    jogszabályokat. Ha egy részben felvett törvény még hiányzik az indexből, de a
+    `meta.json` már tartalmaz módosítókat, előbb állítsd helyre az indexet. A backfill
+    új időállapot írásakor az ilyen törvény korábbi listáját is `{datum, verzio}`
+    alakban építi újra. A web a módosítók térképét évenként külön tárolja, az RSS
+    közvetlenül az utolsó 50 változásból olvassa a módosítókat.
+- `frissesseg.ts` — a napi futás az [NJT sitemapját](https://njt.jog.gov.hu/sitemap.xml)
+  egyesíti az alaplistával és az adat-repóban már látott azonosítókkal. A sitemap
+  nem teljes történeti lista. 2026-12-12-én 50 új törvény szerepelt benne, de
+  1247 régi azonosító hiányzott. A csonka XML-t vagy 4000-nél kevesebb ismert
+  törvényt tartalmazó listát a delta újrakéri. Tartós hibánál tovább ellenőrzi a
+  már ismert törvényeket, és jelzi a hiányt. Az alaplista hibája leállítja a futást.
+  - **Pótlás.** A szétcsúszás-őr 50-es keretéből a már figyelt törvények után
+    megmaradó helyre kerülnek az újonnan felfedezett törvények, a legújabbaktól
+    kezdve. Egy törvény összes esedékes állapota együtt kerül sorra. A maradék
+    a következő futásban újra esedékes, lezárt törvénynél is. Ha egyetlen új
+    törvény önmagában túllépi a keretet, kézi pótlás szükséges (lásd alább).
+  - **Verziólista.** A váratlan üres vagy hibás választ a delta egyszer frissen
+    újrakéri a crawler HTTP-újrapróbálkozásain felül. Csak az ismerten szöveg
+    nélküli törvénynél elfogadott az üres lista vagy az üres objektum. Sikertelen
+    lekérés miatt a réteg nem változik. Már egy tartós hiba is riasztást ad.
+    A 21. sikertelen tételnél a delta mentés előtt leáll.
+  - **Ellenőrzés.** Az adat-repó `index/frissesseg.json` fájlja az indexszel
+    együtt frissül, változatlan joganyagnál is. A `nap` a budapesti ellenőrzési
+    nap, az `esedekes` a lekérdezendő törvények száma. Nézd meg, hogy a várt
+    futási nap szerepel-e benne. A `sitemapRendben` legyen igaz, a `sikertelen`,
+    `potlando`, `anomaliak` és `eltunt` listák legyenek üresek. Ellenkező esetben
+    hiányos a kép. Az Actions naplója és a nyitott riasztás jelzi a problémát.
+    A riasztás címenként egyszer nyílik, a legfrissebb részleteket a JSON adja.
+    A következő futás a felsorolt tételeket ismét ellenőrzi. Ha nincs friss
+    jelentés, ellenőrizd a napi workflow állapotát és utolsó futását.
+  - **Előrejelzés.** Az `elorejelzes` a már látott jövőbeli állapotokat adja
+    documentId szerint. A `datum` a várt hatálynap, a `verzio` az NJT-verzió,
+    az `elsoEszleles` a páros első megfigyelése a folyamatosan követett listán.
+    Hibás lekérésnél a korábbi előrejelzés marad, a törvény a `sikertelen`
+    listán is szerepel. A hatálynapon a friss NJT-válasz dönt. A két kérésből is
+    hiányzó esedékes állapotot az `eltunt` jelzi (`documentId@nap`). A jelzés a
+    megérkezésig fennmarad. Igazolt visszavonásnál az érintett tételt a
+    forrás ellenőrzése után töröld az `eltunt` listából az adat-repóban. A többi
+    érvényes állapot feldolgozása folytatódik. A jövőbeli állapot önmagában
+    nem módosítja a hatályos szöveget, az időállapotindexet vagy a felvételi naplót.
+    A web ezt a részt olvassa a hatálybalépési naptárhoz (`/hatalybalepes`,
+    `/hatalybalepes.xml`, `GET /api/v1/hatalybalepes`; lásd Agent-felület → Előrejelzés
+    a weben): a fájl alakjának változása a weboldalt is érinti.
+  - **Utólagos felvétel.** A futás figyelmeztet a korábbi hatálynapú tételekre.
+    A havi naplóban a `felveve` UTC-időpontja mutatja a bekerülést. A hatálynap
+    és a felvétel különbségéből nem következik az NJT-közzététel időpontja.
+    A [#83-as hibajegy](https://github.com/godavid/gitjog/issues/83#issuecomment-7656945415)
+    tartalmazza a novemberi visszaellenőrzés parancsát és forrásait.
 - `enumeralas.ts` — réteges enumerálás: melyik jogszabályt kell MA lekérdezni.
-  Az 5586-os listát végigkérdezni naponta ~51 perc lenne (550 ms rate limit),
+  Az eredeti 5586-os listát végigkérdezni naponta ~51 perc lenne (550 ms rate limit),
   ezért három réteg van (az adat-repo `index/enumeralas.json`-jában):
   `aktiv` (van hatályos vagy jövőbeli állapota) minden nap, `lezart` és
   `nincs-szoveg` heti körforgásban. A körforgás állapotmentes: a documentId
@@ -177,8 +246,9 @@
     delta HEAD-helyreállítása tesz), SOHA ne force-push-sal vagy history-átírással;
     (5) push, `gh workflow enable napi-delta.yml -R godavid/magyar-jog`.
   - `pnpm exec tsx src/torvenylista-generalas.ts <sitemap.xml> data-static/torvenyek.json`
-    — a törvénylista újragenerálása az njt-sitemap letöltött példányából (a
-    `torvenyek.json`-t kézzel ne szerkeszd).
+    — a generátort csak a régi és az új URL-ek egyesített listáján futtasd.
+    A friss sitemap önmagában korábbi törvényeket hagyna ki. A `torvenyek.json`-t
+    kézzel ne szerkeszd. A napi felfedezéshez nem kell újragenerálni.
   - `src/osztaly-leltar.ts` (a kiemeltek aktuális snapshotjainak ismeretlen njt-osztályai)
     és `src/crawl-teszt.ts` (a Ptk./Btk./Mt. múltbeli állapotainak letöltése cache-be) —
     egyszeri felderítő eszközök, hálózatot használnak.
@@ -241,6 +311,12 @@ ez volt a tanulság.)
      módosító fejezetet tartalmazó törvényeket is átengedi — a 2026. évi XXXIV.
      79 748 → 233 444 → 94 755 kar volt (0 → 718 → 1 „helyébe”), és 2026-09-27-én
      emiatt kellett kézi futás.
+     A „törvénymódosításokról” címvég is módosító törvényt jelöl (2026. évi XXXVII.).
+     A [2026. évi LXI. törvény második időállapotánál](https://njt.jog.gov.hu/jogszabaly/2026-61-00-00.2)
+     a 2–16. lábjegyzet igazolja az 1–11. § és a négy melléklet kiürülését. A
+     47 929 → 1087 karakteres rövidülést csak az ellenőrzött, 2026-10-23-i Markdown
+     pontos SHA-256-egyezésekor fogadja el (`igazoltRovidules`). Minden más szövegre
+     az eredeti őr érvényes.
    - **„Gyanúsan sok (…) régi vagy előzmény nélküli új állapot — config/repo
      szétcsúszás? Nem commitolok.”** (`szetcsuszasGyanu()` a `health.ts`-ben, küszöb:
      `MAX_GYANUS_UJ` = 50 a `delta.ts`-ben): gyanús az az új állapot, amelynek
@@ -248,7 +324,9 @@ ez volt a tanulság.)
      30 napnál (`FRISS_NAPOK`) régebben lépett hatályba (sérült/hiányos index). A friss,
      előzménnyel bíró tömeges hatálybalépés (negyedévente; 2026-10-01: ~210 törvény) NEM
      számít. Az `--anomalia-ok` itt nem segít, az őrt ne lazítsd. Teendő: új
-     jogszabályoknál `pnpm backfill -- --folytat`; gyanús indexnél
+     jogszabályoknál ellenőrizd, hogy mind szerepelnek-e az alaplistában, szükség
+     esetén generáld újra az egyesített listából, majd `pnpm backfill -- --folytat`.
+     Gyanús indexnél
      `NYILT_ADAT_REPO_DIR=<klón> pnpm --filter @gitjog/pipeline index-ellenorzes`.
      <!-- INFERRED: verify -->
    - **„N verziólista-kérés hiúsult meg M-ből — njt-kimaradás vagy blokkolás? Nem
@@ -428,7 +506,14 @@ sha256:…` és `Vendored from …@<sha>`), az actionök többi fájlja a `vendo
 Kézzel nem szerkeszthetők; a `kapuk` workflow `vendor-sync check`-je ezt őrzi. Frissítés
 egy ci-workflows kiadásról, annak tiszta checkoutjából:
 `python3 .github/scripts/vendor-sync copy --from <checkout> --to .`, majd a
-`.github/scripts/vendor-sync` is a kiadásból. A sablonmásolatok (`monitoring-proof.yml`,
+`.github/scripts/vendor-sync` is a kiadásból. **Dependabot-PR a vendorolt workflow-n:**
+a `.github/dependabot.yml` egy csoportban lépteti az actionöket, ezért egy bump a vendorolt
+`post-deploy-smoke.yml` külső pinjét (`actions/checkout`) is szerkesztheti, és a `kapuk`
+workflow `vendor-sync` jobja pirosra vált (`edited after the copy`). A `red-issue.yml`-ban
+ma nincs külső `uses:`, de ugyanez érvényes rá, ha egy kiadás pinelt actiont hoz. Ilyenkor a
+vendorolt fájl hunkját ki kell venni a PR-ből (vagy a PR-t le kell zárni), a többi workflow
+bumpja mehet; a vendorolt fájl frissítése a következő ci-workflows kiadásból másolással jön.
+A sablonmásolatok (`monitoring-proof.yml`,
 `.monitoring/*`) a kiadott fejlécet tartják, újraszámolt hash nélkül. A smoke-action
 infrastruktúra-hibája (setup-node, `npm ci`, Chromium) `result=tool-error`: zöld lépés
 figyelmeztetéssel, incidens-issue nélkül. További
@@ -503,8 +588,9 @@ titok, mindkettő `pull_request` (nem `pull_request_target`) és `push` a main-r
 
 ## Agent-felület: REST API + MCP-szerver (2026-09-16)
 
-Spec: `docs/superpowers/specs/2026-09-16-agent-felulet-design.md`. Négy read-only
-művelet, kulcs nélkül, ugyanabban a Next appban:
+Spec: `docs/superpowers/specs/2026-09-16-agent-felulet-design.md`. Hat read-only
+művelet, kulcs nélkül, ugyanabban a Next appban (az első négy 2026-09-16 óta, a
+`szakasz-tortenet` és a `hatalybalepes` 2026-12 óta):
 
 | művelet | REST | mire |
 |---|---|---|
@@ -512,13 +598,48 @@ művelet, kulcs nélkül, ugyanabban a Next appban:
 | `szakasz` | `GET /api/v1/szakasz?slug=&paragrafus=&datum=` | egy § egy időállapotban; § nélkül meta + időállapotok + tartalomjegyzék |
 | `valtozasok` | `GET /api/v1/valtozasok?felveve_utan=&q=` | mi változott — veszteségmentes keyset-cursorral (napló-ág, legrégebbi elöl) vagy since/slugs szűrővel (hatálybalépés-ág, legújabb elöl; az until ezek mellé szűkít; felveve_utan, since vagy slugs nélkül 400), érintett §-okkal |
 | `diff` | `GET /api/v1/diff?slug=&tol=&ig=` | két időállapot §-szintű diffje |
+| `szakasz-tortenet` (MCP-tool: `szakasz_tortenet`) | `GET /api/v1/szakasz-tortenet?slug=&horgony=&paragrafus=&elott=` | egy § minden változása időállapotról időállapotra, legfrissebb elöl (a `horgony` vagy a `paragrafus` kötelező); egy hívás alapból 12, legfeljebb 24 időállapotot vizsgál (plusz egy korábbi összevetési alapot), a régebbiekhez a válasz `kovetkezo_elott` értéke megy `elott`-ként; oldala: `/jogszabaly/<slug>/szakasz`, `/jogszabaly/<slug>/szakasz/<horgony>` és `/jogszabaly/<slug>/szakasz/<horgony>/elott/<datum>` |
+| `hatalybalepes` | `GET /api/v1/hatalybalepes?since=&until=&slugs=` | a kihirdetett, de még nem hatályos időállapotok naptára az adat-repó `index/frissesseg.json` előrejelzéséből (alap 50, legfeljebb 200 tétel); oldala: `/hatalybalepes`, RSS: `/hatalybalepes.xml` |
+
+- **`modositok`:** a `valtozasok` tételei és a `diff` válasza `modositok: string[] | null`
+  mezőben, a `szakasz` időállapot-listája és a `szakasz-tortenet` lépései opcionális
+  `modositok` mezőben adják a változást okozó jogszabályok megjelölését. A forrás az
+  időállapot-bejegyzés `modositok` kulcsa (lásd A pipeline → `labjegyzet.ts`); a kulcs
+  nélküli (korábban felvett) időállapotnál `null` vagy hiányzik. A lista a teljes
+  törvényre vonatkozik, az egyes §-okhoz nem rendeli hozzá a módosító törvényeket.
+- **A § történetének lapozása.** A `kovetkezo_elott` mellett a visszaadott `horgony`
+  azonosítja a szakaszt. Ha a § külön címsor nélkül áll, a `paragrafus` mezőt kell
+  használni helyette, mert egy alcím alatt több § is lehet. Ha a § a lap időállapotaiban
+  nem szerepel, de a legutolsó szövegben igen, a lap üres, és a `kovetkezo_elott` tovább
+  lapoz (így érhető el a kikerült, majd ismét megjelent § korábbi története). A lapozás
+  ilyenkor az első időállapotig üres lapokat is adhat.
+- **Sémák és korlátok:** minden művelet paraméter-sémája a `lib/api/semak.ts`-ben él
+  (`MCP.szakasz_tortenet`, `REST.hatalybalepes` stb., a leírások a `LEIRAS`-ban), a
+  darabszám-korlátok a `lib/api/kozos.ts` `KORLAT`-jában. A § történetének oldala az
+  útvonal-paramétereit is a `REST.szakasz_tortenet` sémájával ellenőrzi.
+- **Hivatkozás-linkek:** a jogszabály-oldal (`app/jogszabaly/[slug]/page.tsx`) az
+  `mdRender()`-nek feloldót ad (`hivatkozasFeloldo()`, `lib/hivatkozas-feloldas.ts`), amely
+  renderenként egyszer épül a jogszabálylistából és a szöveg saját §-horgonyaiból. A
+  szövegbeli hivatkozás így link: csupasz § a saját horgonyra, megjelölés vagy rövidítés a
+  másik jogszabály oldalára. Feloldatlan hivatkozásból nem lesz link. A href-et az
+  `md.ts` maga ellenőrzi (`[a-z0-9-]`), ezt a `packages/szoveg/test/md-xss.test.ts` őrzi.
+- **Előrejelzés a weben:** a web az adat-repó `index/frissesseg.json` fájljának
+  `elorejelzes` részét olvassa (`apps/web/lib/frissesseg.ts`: 6 órás `revalidate`, az
+  `adat-repo` címkével; 404-nél üres naptár, más HTTP-hibánál kivétel; az érvénytelen
+  tétel kimarad). Az előrejelzés ideiglenes, ezért soha nem megy át a `valtozasok` naplóján
+  vagy cursorán. A forrás egyes tételeknél 3000. évi dátumot ad (2026-12-12-én 396
+  előrejelzett tételből 161, 3000-01-01 és 3000-01-04 között). A web ezt még meg nem
+  határozott hatálybalépésnek értelmezi (`hatarozatlan()`, `lib/hatalybalepes.ts`): az
+  oldalon külön szakaszban áll, az RSS-ből kimarad, az API a dátumot változatlanul adja.
+  Az értelmezés nincs az njt-vel egyeztetve, ezért a nyilvános szöveg (oldal, API, MCP,
+  `llms.txt`) a GitJog értelmezéseként mondja ki, nem az njt közléseként.
 
 - **Rétegek:** `packages/szoveg` (megosztott: §-darabolás, horgony, hivatkozás-parser,
   §-diff — a pipeline és a web is innen importál; az `mdRender()` horgony-ütközésfeloldása
   külön él, ezért a bit-egyezés teszt maradt: `packages/szoveg/test/szakaszok.test.ts`),
   `apps/web/lib/api/*` (szolgáltatásréteg, JSON), `app/api/v1/*`
   (REST, zod-validálás, `Cache-Control: s-maxage`), `app/api/mcp/route.ts` (`mcp-handler`
-  2.x, stateless streamable HTTP; a négy tool + ChatGPT `search`/`fetch` alias),
+  2.x, stateless streamable HTTP; a hat tool + ChatGPT `search`/`fetch` alias),
   `app/api/v1/openapi.json`.
 - **Felvételi napló:** a delta minden futás végén `index/felvetel/ÉÉÉÉ-HH.jsonl`-be írja a
   bekerült állapotokat (`felveve, slug, datum, sha`). Ebből lapoz a `valtozasok`
@@ -553,11 +674,21 @@ művelet, kulcs nélkül, ugyanabban a Next appban:
   (`packages/pipeline/test/sablonok.test.ts` a tartalmi állításokat őrzi).
 - **Frissesség:** GitHub push-webhook a `godavid/magyar-jog`-on → `POST /api/revalidate`
   (HMAC, `GITHUB_WEBHOOK_SECRET` Vercel env) → `revalidateTag("adat-repo", "max")`. Az
-  adat-cache minden `napi` fetch-e és `unstable_cache`-e ezt a címkét viseli. A REST-
+  adat-cache minden `napi` fetch-e és `unstable_cache`-e ezt a címkét viseli, kivéve a
+  `szakasz-tortenet` SHA-kulcsú, lejárat nélküli bejegyzéseit (lásd lent): ezeket csak a
+  `CACHE_VERZIO` léptetése üríti. A REST-
   válaszok CDN-cache-e (`s-maxage`, mindegyiken `stale-while-revalidate=86400`):
   `valtozasok` 15 perc, `kereses` 1 óra, `diff` 1 nap; `szakasz` múltbeli `datum`-mal
   1 nap, mai vagy jövőbeli `datum`-mal 15 perc, `datum` nélkül 1 óra
-  (`apps/web/lib/api/cache-ido.ts`). Ha a webhook elromlik, a 6 órás revalidate
+  (`apps/web/lib/api/cache-ido.ts`); `szakasz-tortenet` 1 óra, `hatalybalepes` 1 óra (a
+  route-fájljukban rögzítve). A `szakasz-tortenet` két dolgot tart SHA szerint,
+  lejárat nélkül az adat-cache-ben: időállapotonként egy kompakt §-jegyzéket (kulcs: SHA és
+  slug; horgony vagy §-szám → a § szövegének rövid kivonata) és a §-kivágásokat (kulcs: SHA,
+  slug és a § azonosítója). A jegyzék a teljes szövegből egyszer épül; utána az ismeretlen
+  horgony letöltés és új cache-bejegyzés nélkül 404, a § szövegét pedig csak
+  tartalomváltozatonként egyszer kell kivágni, nem időállapotonként. Az 512 KiB-nál nagyobb
+  jegyzéket vagy kivágást gyorsítótárazás nélkül adja vissza. A `/hatalybalepes` oldal, a `/hatalybalepes.xml` és a
+  `/jogszabaly/<slug>/szakasz…` oldalak 6 órás `revalidate`-tel futnak. Ha a webhook elromlik, a 6 órás revalidate
   továbbra is frissít.
 - **Deploy-változás:** a `workspace:*` függőség miatt a Vercel-projekt root directory-ja
   `apps/web`, és a build a **monorepo gyökeréből** indul (nem az `apps/web`-ben — onnan
@@ -589,15 +720,17 @@ művelet, kulcs nélkül, ugyanabban a Next appban:
   akció) owner-döntés; előtte a dashboardon a forgalmat kell nézni.
 - **Ha egy § „nincs”:** csak ~36 törvénynek van rövidítése az indexben, és sok
   törvényben a §-ok nem headingek — ezt a `paragrafusKivag()` (`@gitjog/szoveg`) és a
-  `ROVIDITES_ALIAS` (`apps/web/lib/api/kereses.ts`) hidalja át; előbb ezeket nézd.
+  `ROVIDITES_ALIAS` (`apps/web/lib/hivatkozas-feloldas.ts`) hidalja át; előbb ezeket nézd.
 - **Füstteszt deploy után:** `curl "$OLDAL/api/v1/kereses?q=Ptk.+6:272.+§"`,
   `.../szakasz?slug=2013-evi-cxxii-torveny-foldforgalmi`, `.../valtozasok?since=2026-01-01&q=termőföld|földek+forgalm|Földalap`,
-  `.../diff?slug=…&tol=…&ig=…`, `.../openapi.json`; MCP: `curl -X POST $OLDAL/api/mcp -H 'Accept: application/json, text/event-stream' -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
+  `.../diff?slug=…&tol=…&ig=…`, `.../szakasz-tortenet?slug=2013-evi-cxxii-torveny-foldforgalmi&paragrafus=18.+§`,
+  `.../hatalybalepes?limit=5`, `.../openapi.json`; MCP: `curl -X POST $OLDAL/api/mcp -H 'Accept: application/json, text/event-stream' -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
   `POST /api/revalidate` aláírás nélkül → 401.
 
 ## Ismert korlátok
 
-- Lábjegyzetek (módosító hivatkozások) kimaradnak; képi tartalom (Alaptörvény kottái)
+- Lábjegyzetek (módosító hivatkozások) a szövegből kimaradnak (a módosító törvény
+  megjelölését az új időállapotok `modositok` kulcsa őrzi); képi tartalom (Alaptörvény kottái)
   kimarad; dőlt/félkövér formázás elvész; táblázat cellaszinten lapítva (colspan nélkül).
 - Az njt időállapot-listája a MÚLTAT is átírhatja (ritkán): a delta az ismert
   dátumokhoz nem nyúl, új múltbeli dátumot viszont felvesz a következő futáskor —

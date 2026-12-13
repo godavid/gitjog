@@ -5,7 +5,7 @@ A magyar törvények szövege és változástörténete git-ben. Ez a kód-repo
 MCP-szerver. Az adat a külön publikus adat-repóban él (`godavid/magyar-jog`).
 Ez a fájl az egyetlen belépési pont; a `CLAUDE.md` erre mutató symlink.
 
-Ellenőrizve a kóddal: 2026-11-09.
+Ellenőrizve a kóddal: 2026-12-12.
 
 ## Olvasási sorrend
 
@@ -103,15 +103,21 @@ együttes megadására hibát ad.
 | Determinizmus: azonos njt-bemenet → byte-azonos Markdown | `packages/pipeline/src/parse.ts`, `normalize.ts` | `packages/pipeline/test/normalize.test.ts` (a mini fixture mindig; a golden hashek csak lemez-cache mellett) |
 | Horgony: a `szakaszokraBont()` horgonya bit szerint egyezik az `mdRender()`-ével (`-2`, `-3` utótagokkal) | `packages/szoveg/src/szakaszok.ts`, `apps/web/lib/md.ts` | `packages/szoveg/test/szakaszok.test.ts` |
 | XSS: minden szövegcsomópont `esc()`-en megy át; a horgony-id `[a-z0-9-]`; csak a rögzített tag-készlet kerül ki | `apps/web/lib/md.ts` | `packages/szoveg/test/md-xss.test.ts` |
+| Hivatkozás-link: a szövegbeli hivatkozás href-je csak `#<horgony>` vagy `/jogszabaly/<slug>`, `[a-z0-9-]` értékkel; a feloldó érvénytelen eredményéből nincs link, és feloldatlan megjelölés vagy rövidítés soha nem mutat a saját szövegre | `apps/web/lib/md.ts` (`mdRender(md, { feloldo })`), `apps/web/lib/hivatkozas-feloldas.ts`, `apps/web/app/jogszabaly/[slug]/page.tsx` | `packages/szoveg/test/md-xss.test.ts`, `apps/web/lib/hivatkozas-feloldas.test.ts` |
+| A `modositok` túléli az index-újraépítést: az állapotlista minden újraépítése az `allapotTetel()`-en megy át, érték nélkül a kulcs hiányzik, az index `sha`-ja nem kerül a `meta.json`-ba | `packages/pipeline/src/commit.ts` (`allapotTetel()`, `indexEpites()`), `delta.ts` | `packages/pipeline/test/commit.test.ts` (a `backfill.ts` nem megy át rajta: [docs/uzemeltetes.md](docs/uzemeltetes.md) A pipeline → `labjegyzet.ts`) |
 | Keresési kiemelés STX/ETX, nem HTML | `packages/pipeline/supabase/02-`, `04-`, `05-*.sql`; `apps/web/app/kereses/page.tsx` | `kapuk.yml` `kiemeles` job (grep az SQL-ekre és a `dangerouslySetInnerHTML`-re) |
-| Rossz adat nem kerül az adat-repóba: szerkezeti hibánál a delta semmit nem commitol, terjedelem-anomáliánál a jogszabály anomáliás és aznapi későbbi állapotait kihagyja, a korábbiak bekerülnek az indexbe | `packages/pipeline/src/delta.ts`, `health.ts` | `packages/pipeline/test/health.test.ts` (terjedelem-őr, szétcsúszás-őr, parser-őrfeltételek, `bekerultAllapot()`, `helyreallitasKell()`; a delta commit-elhagyó ága maga teszteletlen) |
+| Rossz adat nem kerül az adat-repóba: szerkezeti hibánál a delta semmit nem commitol, terjedelem-anomáliánál a jogszabály anomáliás és aznapi későbbi állapotait kihagyja, a korábbiak bekerülnek az indexbe | `packages/pipeline/src/delta.ts`, `health.ts` | `packages/pipeline/test/health.test.ts` (terjedelem-őr, szétcsúszás-őr, parser-őrfeltételek, `bekerultAllapot()`, `helyreallitasKell()`, `elozmenySzoveg()`: a terjedelem-őr a dátum szerint közvetlenül megelőző állapothoz mér; a delta commit-elhagyó ága maga teszteletlen) |
 | Az index-szinkron hibája nem buktatja a deltát | `delta.ts` `keresoIndexSzinkron()` | csak a kód |
+| A lábjegyzet-lépés (módosítók) hibája nem buktatja a deltát: előzmény nélkül, üres eredménynél és bármilyen hibánál az időállapot `modositok` nélkül kerül be; az előzmény letöltése egy próba, legfeljebb 15 s, futásonként összesen 5 perc | `delta.ts` `modositokSzamitasa()`, `crawl.ts` `njtFetch()` (`jel` paraméter) | csak a kód (a tiszta részek: `packages/pipeline/test/labjegyzet.test.ts`) |
 | A diff szerver oldalon renderel | `apps/web/components/DiffNezet.tsx` | csak a kódkomment |
 | A `napi-delta.yml` két példánya byte-azonos | `packages/pipeline/adatrepo/napi-delta.yml` ↔ `godavid/magyar-jog` | `kapuk.yml` `napi-delta-masolat` job (heti `cmp` az élő példánnyal; PR-en nem fut) |
 | A SHA-térkép csak állapot-commitot tartalmaz: az `allapotok.json` útvonala kizárva, a dátum nélküli üzenetű commit (Index frissítés, Enumerálás-térkép) kimarad | `packages/pipeline/src/commit.ts` `allapotShaTerkep()`, `shaTerkepParse()` | `packages/pipeline/test/commit.test.ts` |
 | Az index SHA-i pusholt commitok: az állapot-commitok pusha az index előtt megy, és egy rebase után minden naplózott SHA a HEAD őse | `delta.ts` (a `pushRebase()` hívása az állapot-commitok és az index-commit után) | csak a kód (a rebase-ág teszteletlen) |
 | A HEAD `szoveg.md`-je a legutolsó időállapot blobja; a késve bekerülő régebbi állapot után HEAD-helyreállítás jön | `packages/pipeline/src/index-ellenorzes-lib.ts`, `delta.ts`, `health.ts` `regebbiAllapot()` | `packages/pipeline/test/index-ellenorzes.test.ts`, `health.test.ts`; élesben a napi delta `Index-integritás` lépése (`napi-delta.yml`) |
 | A `valtozasok` cursora veszteségmentes: `(felveve, slug, datum)` keyset, legrégebbi elöl, rés és duplikátum nélkül | `apps/web/lib/api/kurzor.ts`, `valtozasok.ts` | `apps/web/lib/api/kurzor.test.ts` |
+| Az előrejelzés (`index/frissesseg.json` `elorejelzes`) soha nem kerül a `valtozasok` naplójába vagy cursorába | `apps/web/lib/frissesseg.ts`, `lib/hatalybalepes.ts`, `lib/api/hatalybalepes.ts` | csak a kód (a `valtozasok.ts` nem olvassa a `frissesseg.json`-t) |
+| A § történetének kéréskorlátja: egy hívás legfeljebb `KORLAT.tortenetMax` (24) időállapotot és egy korábbi összevetési alapot vizsgál (üres lapnál még a legutolsó időállapotot), a forrásszöveget legfeljebb 4 párhuzamos kéréssel tölti le, a § szövegét tartalomváltozatonként egyszer vágja ki | `apps/web/lib/api/szakasz-tortenet.ts`, `apps/web/lib/szakasz-tortenet.ts` (`ablakValaszt()`, `szovegForrasok()`), `apps/web/lib/api/kozos.ts` (`KORLAT`, `darabszam()`) | `apps/web/lib/szakasz-tortenet.test.ts` (ablak, szövegforrás); a `darabszam()` vágása és a párhuzam csak a kód |
+| A `szakasz-tortenet` adat-cache bejegyzése legfeljebb 512 KiB (a nagyobbat cache nélkül adja vissza); a bejegyzések lejárat és `adat-repo` címke nélküliek, ezért csak a `CACHE_VERZIO` léptetése üríti őket | `apps/web/lib/api/szakasz-tortenet.ts` (`meretOr()`, `MAX_BEJEGYZES`) | csak a kód |
 | `KIEMELT_SLUGOK` = a `JOGSZABALYOK` kiemelt slugjai | `packages/pipeline/src/torvenylista-generalas.ts`, `config.ts` | `packages/pipeline/test/kiemelt-slugok.test.ts` |
 | A design-tokenek hex-másolatai (megosztókártya, favicon) a `globals.css` OKLCH-tokenjeivel egyeznek | `apps/web/app/globals.css`, `opengraph-image.tsx`, `icon.svg` | `apps/web/lib/szinek.test.ts` |
 | Importszabályok (Kódterületek): a web és a szoveg nem importál a pipeline-ból, a szoveg tiszta, `packages/*/src` nem importál az `apps/` alól, nincs `NEXT_PUBLIC_SUPABASE` | a Kódterületek táblája | `kapuk.yml` `import-hatar` job |
@@ -127,9 +133,13 @@ együttes megadására hibát ad.
 | `apps/web` | Next 16 oldal; a `lib/api/*` a szolgáltatásréteg, az `app/api/v1/*` és az `app/api/mcp` csak ezt hívja | `@gitjog/szoveg`, `next`, `react`, `zod`, `mcp-handler`, `@vercel/analytics`, `postgres` és `node:*` (csak szerveren) | `packages/pipeline/**` (a változása nem deployolna), `NEXT_PUBLIC_` titok | `@/` alias, kiterjesztés nélkül |
 
 Kivételek: a `node --test` alatt futó `apps/web/lib/**/*.test.ts` `.ts`-kiterjesztéssel
-importál, és csak olyan modult tesztelhet, amely relatív importot nem használ (csomag-importot, pl. `postgres`, igen: a `kereso.ts` így tesztelhető). A `packages/szoveg/test` importálhatja
+importál, és csak olyan modult tesztelhet, amely relatív importot nem használ (csomag-importot, pl. `postgres`, igen: a `kereso.ts` így tesztelhető). A `@gitjog/szoveg`-ből
+viszont csak `import type` mehet, mert a csomag forrása kiterjesztés nélkül importál: ezért
+típus-importos a `hivatkozas-feloldas.ts` és a `szakasz-tortenet.ts`. A `packages/szoveg/test` importálhatja
 az `apps/web/lib/md.ts`-t (`md.js`-ként; horgony-egyezés és XSS-teszt), mást az `apps/web`
-alól nem (`kapuk.yml`).
+alól nem (`kapuk.yml`). Emiatt az `md.ts` maga csak a `@gitjog/szoveg`-ből importálhat, `@/`
+aliast nem: a `HivatkozasCel` ezért két példányban él (`md.ts`, `hivatkozas-feloldas.ts`),
+a kettőt együtt módosítsd.
 
 Ne szerkeszd kézzel: `pnpm-lock.yaml`; `packages/pipeline/data-static/torvenyek.json`
 (`torvenylista-generalas.ts` írja); `apps/web/next-env.d.ts`; az `apps/web/` alatti

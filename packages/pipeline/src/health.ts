@@ -4,7 +4,18 @@
 // ugyanezzel a címmel van nyitott `parser-riasztas` issue, nem nyitunk újat —
 // egy másfajta hiba viszont akkor is saját issue-t kap, ha egy régi még nyitva.
 
+import { createHash } from "node:crypto";
+
 const CIMKE = "parser-riasztas";
+
+/** Egy jogszabály ismert időállapota a terjedelem-őr viszonyítási alapjához. */
+export interface Elozmeny {
+  datum: string;
+  /** az állapotot tartalmazó commit az adat-repóban (az indexből) */
+  sha?: string;
+  /** ebben a futásban már kiírt állapot szövege (még nincs sha-ja) */
+  szoveg?: string;
+}
 
 export async function riaszt(cim: string, torzs: string): Promise<void> {
   const token = process.env.GITHUB_TOKEN;
@@ -58,7 +69,7 @@ export async function riaszt(cim: string, torzs: string): Promise<void> {
  * nem anomália, hanem a normális életciklusuk.
  */
 export function modositoTorveny(cim: string): boolean {
-  return /módosításáról\s*$/iu.test(cim.trim());
+  return /(?:módosításáról|törvénymódosításokról)$/iu.test(cim.trim());
 }
 
 /**
@@ -125,6 +136,31 @@ export function regebbiAllapot<T extends { datum: string }>(
 }
 
 /**
+ * A terjedelem-őr viszonyítási alapja: az új állapot dátum szerint KÖZVETLENÜL
+ * megelőző ismert állapot szövege (#47). A lemezen lévő szoveg.md nem jó alap:
+ * ha ma egy késve bekerülő régi állapot írta ki utoljára, a következő állapotot
+ * annak a szövegéhez mérné (hamis riasztás, vagy egy valódi anomália elfedése).
+ *
+ * `undefined`: nincs megelőző állapot, nincs mihez mérni. Ha a megelőző állapotnak
+ * se szövege, se sha-ja nincs, a lemezen lévő szövegre esünk vissza.
+ */
+export async function elozmenySzoveg(
+  elozmenyek: Elozmeny[],
+  ujDatum: string,
+  olvasShabol: (sha: string) => Promise<string>,
+  lemezrol: () => Promise<string | undefined>,
+): Promise<string | undefined> {
+  let elozo: Elozmeny | undefined;
+  for (const e of elozmenyek) {
+    if (e.datum < ujDatum && (!elozo || e.datum > elozo.datum)) elozo = e;
+  }
+  if (!elozo) return undefined;
+  if (elozo.szoveg !== undefined) return elozo.szoveg;
+  if (elozo.sha) return olvasShabol(elozo.sha);
+  return lemezrol();
+}
+
+/**
  * Bekerült-e a jogszabály egy mai állapota, ha a jogszabály `anomaliaDatum`
  * napú állapota terjedelem-anomáliára futott (undefined: nem futott).
  *
@@ -146,6 +182,18 @@ export function bekerultAllapot(datum: string, anomaliaDatum: string | undefined
 export function helyreallitasKell(maiDatumok: string[], utolsoDatum: string): boolean {
   if (maiDatumok.length === 0) return false;
   return maiDatumok.reduce((m, d) => (d > m ? d : m)) < utolsoDatum;
+}
+
+/**
+ * A 2026. évi LXI. törvény 1–11. §-a és mind a négy melléklete kiürült
+ * (https://njt.jog.gov.hu/jogszabaly/2026-61-00-00.2, 2–16. lábjegyzet).
+ * Az 5%-os alsó határ változatlan. Csak a teljes, ellenőrzött Markdown
+ * fogadható el erre az egy hatálynapra, bármely eltérésnél marad az őr.
+ */
+export function igazoltRovidules(id: string, verzio: number, nap: string, md: string): boolean {
+  return id === "2026-61-00-00" && verzio === 2 && nap === "2026-10-23" &&
+    createHash("sha256").update(md).digest("hex") ===
+      "6f0491f0c727905b4d4062f2fd939e48446db29de2ddb05f1528a13c062ec102";
 }
 
 /** A terjedelem-őr hibája — a hívó ezt jogszabályonként kezeli, nem futás-szinten. */

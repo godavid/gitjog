@@ -78,6 +78,7 @@ export default function GyokerElrendezes({ children }: { children: React.ReactNo
             </Link>
             <nav className="fejlec-nav" aria-label="Fő navigáció">
               <Link href="/valtozasok">Változások</Link>
+              <Link href="/hatalybalepes">Hatálybalépés</Link>
               <Link href="/agenteknek">Agenteknek</Link>
               <Link href="/adatok">Adatok</Link>
             </nav>
@@ -107,6 +108,8 @@ export default function GyokerElrendezes({ children }: { children: React.ReactNo
               <Link href="/adatok">Az adatokról</Link>
               {" · "}
               <Link href="/valtozasok">Változások</Link>
+              {" · "}
+              <Link href="/hatalybalepes">Hatálybalépési naptár</Link>
               {" · "}
               <Link href="/agenteknek">MCP és API</Link>
               {" · "}

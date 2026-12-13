@@ -13,6 +13,8 @@ export interface AllapotBejegyzes {
   datum: string;
   verzio: number;
   sha?: string;
+  /** a módosító törvények megjelölései; hiányzik, ha nem ismert */
+  modositok?: string[];
 }
 
 /** egy jelentett eltérés: slug + rövid magyar indoklás */

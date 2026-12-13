@@ -36,7 +36,8 @@ export interface SzakaszValasz extends JogszabalyMeta {
 
 export interface JogszabalyValasz extends JogszabalyMeta {
   datum: string;
-  idoallapotok: { datum: string; sha: string }[];
+  /** `modositok`: a változást okozó jogszabályok megjelölései, csak ha az adat megnevezi őket */
+  idoallapotok: { datum: string; sha: string; modositok?: string[] }[];
   tartalomjegyzek: { horgony: string; cim: string; hossz: number }[];
   szoveg_url: string;
   megjegyzes: string;
@@ -83,7 +84,9 @@ export async function szakaszApi(p: SzakaszParam): Promise<SzakaszValasz | Jogsz
     return {
       ...meta,
       datum: allapot.datum,
-      idoallapotok: allapotok.map(({ datum, sha }) => ({ datum, sha })),
+      idoallapotok: allapotok.map(({ datum, sha, modositok }) =>
+        modositok?.length ? { datum, sha, modositok } : { datum, sha },
+      ),
       tartalomjegyzek: szakaszok.map((s) => ({ horgony: s.horgony, cim: s.cim, hossz: s.szoveg.length })),
       szoveg_url: nyersUrl(allapot.sha, p.slug),
       megjegyzes: MEGJEGYZES,

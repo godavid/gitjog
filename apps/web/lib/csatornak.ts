@@ -10,6 +10,8 @@ import { OLDAL_URL } from "@/lib/sitemap";
 export const MCP_URL = `${OLDAL_URL}/api/mcp`;
 export const OPENAPI_URL = `${OLDAL_URL}/api/v1/openapi.json`;
 export const RSS_URL = `${OLDAL_URL}/valtozasok.xml`;
+/** a hatálybalépési naptár (előrejelzés) RSS-feedje */
+export const NAPTAR_RSS_URL = `${OLDAL_URL}/hatalybalepes.xml`;
 export const LLMS_URL = `${OLDAL_URL}/llms.txt`;
 export const ADAT_REPO_URL = `https://github.com/${ADAT_REPO}`;
 /** a hivatalos MCP-registry bejegyzés neve (server.json `name`) */
@@ -30,7 +32,9 @@ export const MCP_TOOLOK: { nev: string; mit: string }[] = [
   { nev: "szakasz", mit: "egy § egy adott napon hatályos szövege; § nélkül a tartalomjegyzék és az időállapotok" },
   { nev: "valtozasok", mit: "mi változott: az érintett §-ok régi és új szövege, figyeléshez cursorral" },
   { nev: "diff", mit: "két időállapot teljes, §-szintű különbsége" },
-  { nev: "search / fetch", mit: "ugyanez a ChatGPT connector- és deep research-felületének elvárt alakjában" },
+  { nev: "szakasz_tortenet", mit: "egy § története: minden változása időállapotról időállapotra, egy hívásban" },
+  { nev: "hatalybalepes", mit: "hatálybalépési naptár: a kihirdetett, de még nem hatályos időállapotok (előrejelzés)" },
+  { nev: "search / fetch", mit: "a keresés és a § lekérése a ChatGPT connector- és deep research-felületének elvárt alakjában" },
 ];
 
 /** REST-példák műveletenként; a slug és a dátumok valós, élő értékek */
@@ -54,6 +58,16 @@ export const REST_PELDAK: { muvelet: string; mire: string; url: string }[] = [
     muvelet: "diff",
     mire: "két időállapot különbsége",
     url: `${OLDAL_URL}/api/v1/diff?slug=2013-evi-cxxii-torveny-foldforgalmi&tol=2023-01-01&ig=2024-01-01`,
+  },
+  {
+    muvelet: "szakasz-tortenet",
+    mire: "egy § története",
+    url: `${OLDAL_URL}/api/v1/szakasz-tortenet?slug=2013-evi-cxxii-torveny-foldforgalmi&paragrafus=18.+§`,
+  },
+  {
+    muvelet: "hatalybalepes",
+    mire: "mi lép hatályba ezután?",
+    url: `${OLDAL_URL}/api/v1/hatalybalepes?limit=20`,
   },
 ];
 

@@ -1,9 +1,6 @@
 // Napi delta: az adat-repo meglévő állapotához képest új, MA már hatályos
-// időállapotok letöltése, commitolása és pusholása. Idempotens: ha nincs új
-// állapot, nem hoz létre commitot. GitHub Actionsben fut (lásd az adat-repo
-// .github/workflows/napi-delta.yml-jét), de lokálisan is futtatható.
-//
-// Hiba esetén: SEMMIT nem commitol, riaszt (GitHub Issue) és 1-es kóddal lép ki.
+// időállapotok letöltése, commitolása és pusholása. A naponta frissülő
+// ellenőrzési jelentés nem módosítja a jogszabályokat és a felvételi naplót.
 
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -11,10 +8,11 @@ import { join } from "node:path";
 import { NJT_BASE, teljesJogszabalyLista, type Jogszabaly } from "./config.js";
 import {
   getIdoallapotok,
+  getSnapshotHtml,
   getTeljesSnapshot,
   maiNapBudapest,
   napiGyoztesek,
-  UresVerziolistaHiba,
+  njtFetch,
   type Idoallapot,
 } from "./crawl.js";
 import {
@@ -26,12 +24,19 @@ import {
   RETEG_FAJL,
   type RetegTerkep,
 } from "./enumeralas.js";
+import {
+  ellenorzottLista, elorejelzes, elozoJelentes, esedekesDatumok, FRISSESSEG_FAJL, hianyok, hibaFelvetel,
+  napiForras, potlasKivalasztas, type Frissesseg,
+} from "./frissesseg.js";
 import { markdownGeneralas } from "./normalize.js";
 import { megjelolesIllesztes, parsolSnapshot } from "./parse.js";
 import { naploIras, type FelvetelTetel } from "./felvetel.js";
 import {
   bekerultAllapot,
+  elozmenySzoveg,
+  type Elozmeny,
   helyreallitasKell,
+  igazoltRovidules,
   modositoBlokkValtozas,
   modositoTorveny,
   regebbiAllapot,
@@ -42,16 +47,19 @@ import {
 } from "./health.js";
 import { ERVENYES_SHA, type AllapotBejegyzes as IndexAllapot } from "./index-ellenorzes-lib.js";
 import { kihagyottakSzuro, type KihagyottTetel } from "./kihagyottak.js";
+import { labjegyzetekKiolvasasa, modositoBlokk, ujModositok, type ModositoSor } from "./labjegyzet.js";
 import { AGENTS_MD } from "./sablonok.js";
 import type { IndexTetel } from "./kereso-index.js";
 import {
   ADAT_REPO_DIR,
   allapotShaTerkep,
+  allapotTetel,
   commit,
   fajlIras,
   git,
   metaJson,
   pushRebase,
+  type IndexBejegyzes,
 } from "./commit.js";
 
 const push = !process.argv.includes("--no-push");
@@ -78,13 +86,6 @@ const anomaliaOk = new Set(
  */
 const MAX_GYANUS_UJ = 50;
 
-/**
- * Ennyi sikertelen verziólista-kérésig (a retry+backoff kimerülése UTÁN) nem
- * riasztunk: egy-két kiesés az njt normál üzemi zaja. Fölötte viszont
- * kimaradásra vagy blokkolásra gyanakszunk, és inkább leállunk.
- */
-const MAX_HALOZATI_HIBA = 20;
-
 interface UjEsemeny {
   js: Jogszabaly;
   allapot: Idoallapot;
@@ -99,8 +100,26 @@ interface Helyreallitas {
   utolso: IndexAllapot;
 }
 
-async function retegTerkepMentes(terkep: RetegTerkep): Promise<void> {
+async function ellenorzesMentese(terkep: RetegTerkep, jelentes: Frissesseg): Promise<void> {
   await fajlIras(RETEG_FAJL, retegTerkepJson(terkep));
+  await fajlIras(FRISSESSEG_FAJL, JSON.stringify(jelentes, null, 2) + "\n");
+}
+
+async function frissessegJelzese(j: Frissesseg, bekerult: FelvetelTetel[]): Promise<void> {
+  for (const { slug, datum } of bekerult) {
+    if (datum < j.nap) {
+      console.warn(`::warning::Utólagos felvétel: ${slug}, hatálynap: ${datum}, ellenőrzési nap: ${j.nap}.`);
+    }
+  }
+  const hibak = hianyok(j);
+  if (!hibak.length) return;
+  const uzenet = [`A ${j.nap} napi ellenőrzés hiányos.`, ...hibak,
+    "A következő futás újrapróbálja. Az aktuális lista: index/frissesseg.json."].join("\n\n");
+  console.warn("::warning::" + hibak.join(" "));
+  // A terjedelem-őrnek önálló riasztása van.
+  if (!j.sitemapRendben || j.sikertelen.length || j.potlando.length || j.eltunt.length) {
+    await riaszt("Hiányos napi ellenőrzés", uzenet);
+  }
 }
 
 /**
@@ -115,9 +134,69 @@ async function retegTerkepMentes(terkep: RetegTerkep): Promise<void> {
  */
 const anomaliak = new Map<string, { datum: string; uzenet: string }>();
 
+// A kiegészítő letöltések együtt se merítsék ki a napi futás kétórás keretét.
+let labjegyzetKeretMs = 5 * 60_000;
+
 /** A mai esemény ténylegesen bekerült-e (commitolódott-e) az adat-repóba. */
 function bekerultEsemeny(e: UjEsemeny): boolean {
   return bekerultAllapot(e.allapot.hatalyba, anomaliak.get(e.js.slug)?.datum);
+}
+
+/**
+ * Az új időállapot módosító törvényei: a dátum szerint közvetlenül megelőző
+ * ismert állapot lábjegyzeteihez képest új lábjegyzetek törvény-hivatkozásai
+ * (labjegyzet.ts). Legfeljebb egy többlet njt-kérés állapotonként (az előző
+ * állapot alap-HTML-je). SOHA nem dob: előzmény nélkül, üres eredménynél és
+ * bármilyen hibánál undefined-ot ad, és a mező kimarad — a kiegészítő adat
+ * hibája nem állíthatja le a napi felvételt.
+ */
+async function modositokSzamitasa(
+  js: Jogszabaly,
+  allapot: Idoallapot,
+  alapHtml: string,
+  ismert: IndexAllapot[],
+): Promise<string[] | undefined> {
+  const hol = `${js.slug}@${allapot.hatalyba}`;
+  try {
+    let elozo: IndexAllapot | undefined;
+    for (const a of ismert) {
+      if (a.datum < allapot.hatalyba && (!elozo || a.datum > elozo.datum)) elozo = a;
+    }
+    if (!elozo) {
+      console.warn(`[módosítók] ${hol}: nincs korábbi állapot, a modositok mező kimarad`);
+      return undefined;
+    }
+    // A verzió az adat-repo indexéből jön, és az njt-URL meg a cache-útvonal része lesz.
+    if (!Number.isSafeInteger(elozo.verzio) || elozo.verzio < 0) {
+      throw new Error(`az előző állapot (${elozo.datum}) verziószáma érvénytelen`);
+    }
+    if (labjegyzetKeretMs <= 0) throw new Error("Elfogyott a lábjegyzetek letöltési időkerete");
+    const kezdet = Date.now();
+    let elozoHtml: string;
+    try {
+      const jel = AbortSignal.timeout(Math.min(15_000, labjegyzetKeretMs));
+      elozoHtml = await getSnapshotHtml(js.documentId, elozo.verzio, jel);
+    } finally {
+      labjegyzetKeretMs -= Date.now() - kezdet;
+    }
+    const lista = ujModositok(
+      labjegyzetekKiolvasasa(elozoHtml, { documentId: js.documentId, megjeloles: js.megjeloles, datum: elozo.datum }),
+      labjegyzetekKiolvasasa(alapHtml),
+      js.documentId,
+    );
+    if (lista.length === 0) {
+      console.warn(`[módosítók] ${hol}: nincs új törvény-hivatkozás a lábjegyzetekben, a modositok mező kimarad`);
+      return undefined;
+    }
+    return lista;
+  } catch (e) {
+    console.warn(`[módosítók] ${hol}: a lábjegyzetek olvasása sikertelen, a modositok mező kimarad — ${String(e)}`);
+    return undefined;
+  }
+}
+
+async function listaIndexOlvas(): Promise<IndexTetel[]> {
+  return JSON.parse(await readFile(join(ADAT_REPO_DIR, "index", "jogszabalyok.json"), "utf8"));
 }
 
 async function fut(): Promise<void> {
@@ -127,13 +206,44 @@ async function fut(): Promise<void> {
   const ismertNyers = JSON.parse(
     await readFile(join(ADAT_REPO_DIR, "index", "allapotok.json"), "utf8"),
   ) as Record<string, IndexAllapot[]>;
+  // A terjedelem-őr viszonyítási alapjai: az index eredeti állapotai (sha-val) és
+  // a futás közben kiírtak (szöveggel) — az ismertNyers a futás alatt módosul.
+  const elozmenyek: Record<string, Elozmeny[]> = {};
+  for (const [slug, lista] of Object.entries(ismertNyers)) {
+    elozmenyek[slug] = lista.map(({ datum, sha }) => ({ datum, sha }));
+  }
 
   // 1. friss verziólisták + új állapotok kigyűjtése — csak a ma esedékes
   // jogszabályokra (réteges enumerálás, lásd enumeralas.ts)
-  const jogszabalyok = await teljesJogszabalyLista();
+  const alap = await teljesJogszabalyLista();
+  const eddigiLista = await listaIndexOlvas();
   const retegTerkep = await retegTerkepOlvas(ADAT_REPO_DIR);
   const vanTerkep = Object.keys(retegTerkep).length > 0;
-  const maiak = maiHalmaz(jogszabalyok, retegTerkep, ma);
+  const elozo = await elozoJelentes(ADAT_REPO_DIR);
+  const ujra = elozo ? [...elozo.sikertelen, ...elozo.potlando, ...elozo.anomaliak,
+    ...elozo.eltunt.map((e) => e.split("@")[0]!),
+    ...Object.keys(elozo.elorejelzes)] : [];
+  const ismertIdk = [...Object.keys(retegTerkep), ...eddigiLista.map((t) => t.documentId), ...ujra];
+  const { lista: jogszabalyok, sitemapRendben } = await napiForras(
+    alap, ismertIdk, () => njtFetch("/sitemap.xml"),
+  );
+  // Az újrapróbálás nem változtathatja meg a keresőindex hatályossági besorolását.
+  const utemezes = { ...retegTerkep };
+  for (const id of ujra) utemezes[id] = "aktiv";
+  const maiak = maiHalmaz(jogszabalyok, utemezes, ma);
+  const jelentes: Frissesseg = {
+    nap: ma, sitemapRendben, esedekes: maiak.length,
+    sikertelen: [], potlando: [], anomaliak: [], eltunt: [], elorejelzes: {},
+  };
+  const ures = new Set<string>();
+  const kihagyottUt = join(ADAT_REPO_DIR, "index", "kihagyottak.json");
+  if (existsSync(kihagyottUt)) {
+    const lista: KihagyottTetel[] = JSON.parse(await readFile(kihagyottUt, "utf8"));
+    // Hálózati hiba és kizárólag jövőbeli állapot is kerülhet a kihagyottak közé.
+    for (const t of lista) {
+      if (t.ok.startsWith("Üres verziólista: ")) ures.add(t.documentId);
+    }
+  }
   console.log(
     `Enumerálás: ${maiak.length}/${jogszabalyok.length} jogszabály esedékes ma` +
       (vanTerkep
@@ -141,27 +251,31 @@ async function fut(): Promise<void> {
         : " — nincs réteg-térkép, teljes végigjárás"),
   );
 
-  const ujak: UjEsemeny[] = [];
+  let ujak: UjEsemeny[] = [];
   const helyreallitasok = new Map<string, Helyreallitas>();
-  let halozatiHiba = 0;
   for (const js of maiak) {
     const ismertAllapotok = ismertNyers[js.slug] ?? [];
     const ismertek = new Set(ismertAllapotok.map((a) => a.datum));
+    const id = js.documentId;
+    const vart = elozo?.elorejelzes[id] ?? [];
+    const esedekes = esedekesDatumok(elozo, id, ma);
+    const ismertenUres = !ismertek.size && !vart.length && !esedekes.length &&
+      (retegTerkep[id] === "nincs-szoveg" || (retegTerkep[id] == null && ures.has(id)));
     let mind;
     try {
-      mind = await getIdoallapotok(js.documentId, { fresh: true });
+      const lista = await ellenorzottLista(() => getIdoallapotok(id, { fresh: true }), ismertenUres, esedekes);
+      mind = lista.mind;
+      for (const datum of lista.eltunt) jelentes.eltunt.push(`${id}@${datum}`);
     } catch (e) {
-      if (e instanceof UresVerziolistaHiba) {
-        // nincs konszolidált szöveg (kihagyottak-listás jogszabály) — tartós tény
-        retegTerkep[js.documentId] = "nincs-szoveg";
-        continue;
-      }
-      // átmeneti njt-hiba a retry+backoff kimerülése után: a réteget NEM
-      // írjuk át, mert egy téves besorolás napokra kiejtené a napi körből
-      halozatiHiba++;
+      console.error(`[verziólista] ${id}: ${String(e)}`);
+      hibaFelvetel(jelentes, id);
+      if (vart.length) jelentes.elorejelzes[id] = vart;
+      if (elozo) jelentes.eltunt.push(...elozo.eltunt.filter((e) => e.startsWith(id + "@")));
       continue;
     }
-    retegTerkep[js.documentId] = retegBesorolas(mind, ma);
+    retegTerkep[id] = retegBesorolas(mind, ma);
+    const jovobeli = elorejelzes(mind, vart, ma);
+    if (jovobeli.length) jelentes.elorejelzes[id] = jovobeli;
     // ugyanaz a napi-győztes logika, mint a backfillben (0 napot élt állapot veszít)
     for (const a of napiGyoztesek(mind.filter((x) => x.hatalyba <= ma))) {
       if (ismertek.has(a.hatalyba)) continue;
@@ -177,36 +291,38 @@ async function fut(): Promise<void> {
       }
     }
   }
-  if (halozatiHiba > MAX_HALOZATI_HIBA) {
-    throw new Error(
-      `${halozatiHiba} verziólista-kérés hiúsult meg ${maiak.length}-ből — njt-kimaradás vagy blokkolás? Nem commitolok.`,
-    );
-  }
-  if (halozatiHiba > 0) {
-    console.log(`(${halozatiHiba} verziólista nem jött le — a következő futás újrapróbálja)`);
-  }
-
-  if (ujak.length === 0) {
-    // a réteg-térkép akkor is változhatott, ha nincs új időállapot
-    await retegTerkepMentes(retegTerkep);
-    if (await commit("Enumerálás-térkép frissítés")) {
-      console.log(`Enumerálás-térkép frissítve (${retegOsszefoglalo(retegTerkep)}).`);
-      if (push) await pushRebase();
+  // Az újonnan felfedezett törvények pótlása ne szorítsa ki a napi változásokat.
+  // Az alaplistában vagy az indexben már szereplő tételekre a teljes őr érvényes.
+  const korabbi = new Set([...alap, ...eddigiLista].map((t) => t.documentId));
+  const darabok = new Map<string, number>();
+  for (const { js } of ujak) {
+    if (!korabbi.has(js.documentId)) {
+      darabok.set(js.documentId, (darabok.get(js.documentId) ?? 0) + 1);
     }
-    console.log("Nincs új hatályos időállapot — nincs teendő.");
-    return;
   }
   const gyanus = szetcsuszasGyanu(
-    ujak.map((u) => ({
+    ujak.filter((u) => korabbi.has(u.js.documentId)).map((u) => ({
       datum: u.allapot.hatalyba,
       vanElozmeny: (ismertNyers[u.js.slug] ?? []).length > 0,
-    })),
-    ma,
+    })), ma,
   );
   if (gyanus > MAX_GYANUS_UJ) {
     throw new Error(
       `Gyanúsan sok (${gyanus}/${ujak.length}) régi vagy előzmény nélküli új állapot — config/repo szétcsúszás? Nem commitolok.`,
     );
+  }
+  jelentes.potlando = potlasKivalasztas(darabok, MAX_GYANUS_UJ - gyanus);
+  ujak = ujak.filter((u) => !jelentes.potlando.includes(u.js.documentId));
+
+  if (ujak.length === 0) {
+    await ellenorzesMentese(retegTerkep, jelentes);
+    if (await commit("Napi ellenőrzés (frissesség, enumerálás)")) {
+      console.log(`Enumerálás-térkép frissítve (${retegOsszefoglalo(retegTerkep)}).`);
+      if (push) await pushRebase();
+    }
+    await frissessegJelzese(jelentes, []);
+    if (!hianyok(jelentes).length) console.log("Nincs új hatályos időállapot.");
+    return;
   }
 
   const esemenyek = ujak.sort((a, b) =>
@@ -228,6 +344,7 @@ async function fut(): Promise<void> {
       i++;
     }
     const uzenetSorok: string[] = [];
+    const modositoSorok: ModositoSor[] = [];
     for (const { js, allapot } of napiak) {
       if (anomaliak.has(js.slug)) continue; // egy korábbi állapota ma kimaradt — ez sem mehet be
       const s = await getTeljesSnapshot(js.documentId, allapot.version);
@@ -249,9 +366,25 @@ async function fut(): Promise<void> {
       }
       const md = markdownGeneralas(p);
       const szovegUt = join(ADAT_REPO_DIR, "jogszabalyok", js.slug, "szoveg.md");
-      if (existsSync(szovegUt)) {
-        const regi = await readFile(szovegUt, "utf8");
-        if (anomaliaOk.has(js.slug)) {
+      // A viszonyítási alap a dátum szerint közvetlenül megelőző állapot szövege,
+      // nem a lemezen éppen lévő (az egy késve bekerülő régi állapoté is lehet, #47).
+      const regi = await elozmenySzoveg(
+        elozmenyek[js.slug] ?? [],
+        allapot.hatalyba,
+        async (sha) => {
+          // Az sha az adat-repo indexéből jön, és a `git show` argumentuma lesz: csak
+          // teljes hex commit-azonosítót engedünk (lásd a HEAD-helyreállításnál).
+          if (!ERVENYES_SHA.test(sha)) {
+            throw new Error(`Terjedelem-őr: ${js.slug} előzményének index-sha-ja érvénytelen`);
+          }
+          return git(["show", `${sha}:jogszabalyok/${js.slug}/szoveg.md`]);
+        },
+        async () => (existsSync(szovegUt) ? readFile(szovegUt, "utf8") : undefined),
+      );
+      if (regi !== undefined) {
+        if (igazoltRovidules(js.documentId, allapot.version, datum, md)) {
+          console.log(`[igazolt rövidülés] ${js.slug} ${datum} — a teljes szöveg SHA-256 lenyomata egyezik.`);
+        } else if (anomaliaOk.has(js.slug)) {
           console.warn(
             `[terjedelem-őr átengedve: --anomalia-ok] ${js.slug}: ${regi.length} → ${md.length} kar`,
           );
@@ -272,20 +405,24 @@ async function fut(): Promise<void> {
           }
         }
       }
+      const modositok = await modositokSzamitasa(js, allapot, s.alapHtml, ismertNyers[js.slug] ?? []);
       // Az index bejegyzései sha-t is hordoznak; a meta.json állapotlistájába
-      // csak (datum, verzio) való — különben a sha beszivárog a meta.json-ba.
+      // csak (datum, verzio, modositok) való — különben a sha beszivárog a
+      // meta.json-ba. A korábbi állapotok modositok mezője megmarad.
       const allapotok = [
         ...(ismertNyers[js.slug] ?? []).filter((a) => a.datum !== allapot.hatalyba),
-        { datum: allapot.hatalyba, verzio: allapot.version },
+        { datum: allapot.hatalyba, verzio: allapot.version, modositok },
       ]
-        .map(({ datum, verzio }) => ({ datum, verzio }))
+        .map((a) => allapotTetel(a))
         .sort((a, b) => (a.datum < b.datum ? -1 : 1));
       ismertNyers[js.slug] = allapotok;
       await fajlIras(`jogszabalyok/${js.slug}/szoveg.md`, md);
+      (elozmenyek[js.slug] ??= []).push({ datum: allapot.hatalyba, szoveg: md });
       await fajlIras(`jogszabalyok/${js.slug}/meta.json`, metaJson(js, cim, allapotok));
       uzenetSorok.push(
         `${js.rovidites ?? js.megjeloles}: ${NJT_BASE}/jogszabaly/${js.documentId}.${allapot.version}`,
       );
+      modositoSorok.push({ nev: js.rovidites ?? js.megjeloles, modositok });
     }
     if (uzenetSorok.length === 0) continue; // a nap minden tétele kimaradt
     const nevek = napiak.filter(bekerultEsemeny).map((n) => n.js.rovidites ?? n.js.megjeloles);
@@ -293,7 +430,11 @@ async function fut(): Promise<void> {
       nevek.length === 1
         ? `${nevek[0]} — időállapot ${datum}`
         : `Időállapotok ${datum}: ${nevek.join(", ")}`;
-    await commit(`${cim}\n\nForrás (njt):\n${uzenetSorok.map((s) => `- ${s}`).join("\n")}`, datum);
+    // A tárgysor nem változhat: a shaTerkepParse() abból olvassa a dátumot.
+    await commit(
+      `${cim}\n\nForrás (njt):\n${uzenetSorok.map((s) => `- ${s}`).join("\n")}${modositoBlokk(modositoSorok)}`,
+      datum,
+    );
     console.log(`Commit: ${datum} — ${nevek.join(", ")}`);
   }
   const bekerult = esemenyek.filter(bekerultEsemeny);
@@ -320,7 +461,9 @@ async function fut(): Promise<void> {
     const szoveg = await git(["show", `${utolso.sha}:jogszabalyok/${js.slug}/szoveg.md`]);
     await fajlIras(`jogszabalyok/${js.slug}/szoveg.md`, szoveg);
     const nev = js.rovidites ?? js.megjeloles;
-    if (await commit(`${nev} — időállapot ${utolso.datum} (HEAD-helyreállítás)`, utolso.datum)) {
+    const blokk = modositoBlokk([{ nev, modositok: utolso.modositok }]);
+    const torzs = blokk ? `\n\nForrás (njt):\n- ${nev}: ${NJT_BASE}/jogszabaly/${js.documentId}.${utolso.verzio}${blokk}` : "";
+    if (await commit(`${nev} — időállapot ${utolso.datum} (HEAD-helyreállítás)${torzs}`, utolso.datum)) {
       console.log(`Commit: ${utolso.datum} — ${nev} (HEAD-helyreállítás)`);
     }
   }
@@ -335,14 +478,14 @@ async function fut(): Promise<void> {
   const valtozottSlugok = [...new Set(bekerult.map((e) => e.js.slug))];
   const allapotIndex = JSON.parse(
     await readFile(join(ADAT_REPO_DIR, "index", "allapotok.json"), "utf8"),
-  ) as Record<string, { datum: string; verzio: number; sha: string }[]>;
+  ) as Record<string, IndexBejegyzes[]>;
   // A felvételi napló a „mikor került be" kérdés cursora (lásd felvetel.ts):
   // a ma bekerült állapotok a friss SHA-térképből kapják a commitjukat.
   const naploTetelek: FelvetelTetel[] = [];
   for (const slug of valtozottSlugok) {
     const shak = await allapotShaTerkep(slug);
     const sajat = (ismertNyers[slug] ?? [])
-      .map((a) => ({ datum: a.datum, verzio: a.verzio, sha: shak.get(a.datum) ?? "" }))
+      .map((a) => allapotTetel(a, shak.get(a.datum) ?? ""))
       .filter((a) => a.sha !== "");
     allapotIndex[slug] = sajat;
     await fajlIras(`jogszabalyok/${slug}/allapotok.json`, JSON.stringify(sajat, null, 2) + "\n");
@@ -351,10 +494,8 @@ async function fut(): Promise<void> {
       if (sha) naploTetelek.push({ slug, datum: e.allapot.hatalyba, sha });
     }
   }
-  // vadonatúj jogszabály (pl. friss kihirdetés) bekerül a listaindexbe is
-  const listaIndex = JSON.parse(
-    await readFile(join(ADAT_REPO_DIR, "index", "jogszabalyok.json"), "utf8"),
-  ) as IndexTetel[];
+  // Az állapotok pusha közben a rebase más törvényeket is behozhatott.
+  const listaIndex = await listaIndexOlvas();
   const listaSlugok = new Set(listaIndex.map((t) => t.slug));
   for (const { js } of bekerult) {
     if (listaSlugok.has(js.slug)) continue;
@@ -374,7 +515,8 @@ async function fut(): Promise<void> {
   await fajlIras("index/jogszabalyok.json", JSON.stringify(listaIndex, null, 2) + "\n");
   await fajlIras("index/allapotok.json", JSON.stringify(allapotIndex, null, 2) + "\n");
   await kihagyottakTisztitas(listaIndex);
-  await retegTerkepMentes(retegTerkep);
+  jelentes.anomaliak = [...new Set(esemenyek.filter((e) => anomaliak.has(e.js.slug)).map((e) => e.js.documentId))];
+  await ellenorzesMentese(retegTerkep, jelentes);
   await naploIras(new Date(), naploTetelek);
   await fajlIras("AGENTS.md", AGENTS_MD);
   await commit("Index frissítés (allapotok.json, enumeralas.json, felvételi napló)");
@@ -397,6 +539,7 @@ async function fut(): Promise<void> {
     console.log("Push KÉSZ.");
   }
 
+  await frissessegJelzese(jelentes, naploTetelek);
   await keresoIndexSzinkron(valtozottSlugok, listaIndex, retegTerkep);
 
   if (anomaliak.size > 0) {
@@ -483,7 +626,7 @@ try {
   console.error(uzenet);
   await riaszt(
     "Napi delta hiba — kézi beavatkozás kell",
-    `A napi delta-futás hibával állt le, adat NEM került a repóba.\n\n\`\`\`\n${uzenet}\n\`\`\`\n\nTeendő: lásd a gitjog repo docs/uzemeltetes.md fájlját.`,
+    `A napi delta hibával állt le. Ellenőrizd a már pusholt commitokat és az indexet.\n\n\`\`\`\n${uzenet}\n\`\`\`\n\nTeendő: lásd a gitjog repo docs/uzemeltetes.md fájlját.`,
   );
   process.exit(1);
 }

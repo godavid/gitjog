@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { szakaszokraBont } from "@gitjog/szoveg";
 import { evOf, getAllapotokSlug, getJogszabalyok, getSzoveg } from "@/lib/adat";
 import { datumSzoveg } from "@/lib/datum";
+import { hivatkozasFeloldo } from "@/lib/hivatkozas-feloldas";
 import { jsonLdSzoveg } from "@/lib/jsonld";
 import { mdRender } from "@/lib/md";
 
@@ -56,7 +58,15 @@ export default async function JogszabalyOldal({
   const utolso = sajat.at(-1);
   const elozo = sajat.at(-2);
   const lezart = tetel.reteg === "lezart";
-  const { html } = mdRender(szoveg);
+  // A hivatkozás-linkek feloldója renderenként egyszer épül: a betöltött
+  // jogszabálylistából és a szöveg saját §-horgonyaiból (ezek bit szerint
+  // egyeznek az mdRender heading-id-ivel).
+  const horgonyok = szakaszokraBont(szoveg)
+    .map((s) => s.horgony)
+    .filter((h) => h !== "");
+  const { html } = mdRender(szoveg, {
+    feloldo: hivatkozasFeloldo(jogszabalyok, { slug, horgonyok }),
+  });
 
   // A megjelölés utolsó szava a jogszabály fajtája („törvény"). Csak azokat a
   // schema.org-mezőket töltjük ki, amikre tényleges adatunk van. Az első
@@ -106,6 +116,9 @@ export default async function JogszabalyOldal({
       </p>
       <nav className="eszkozsor" aria-label="A jogszabály további nézetei">
         <Link href={`/jogszabaly/${slug}/idovonal`}>Időállapotok</Link>
+        {horgonyok.length > 0 ? (
+          <Link href={`/jogszabaly/${slug}/szakasz`}>§-ok története</Link>
+        ) : null}
         {elozo && utolso ? (
           <Link href={`/jogszabaly/${slug}/diff/${elozo.datum}/${utolso.datum}`}>
             Legutóbbi módosítás
