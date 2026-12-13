@@ -58,9 +58,11 @@ export function szakaszDiff(regiMd: string, ujMd: string): SzakaszValtozas[] {
         tipus: "modosult",
         regi: r.szoveg,
         uj: u.szoveg,
+        // záró sortörés mindkét oldalon: a § szövege vágott, és a diffLines az
+        // utolsó sort csak sortöréssel zárva tartja egyezőnek a következő sor előtt
         blokkok: valtozasSzamitas(
-          regiSorokkal.get(kulcs)?.szoveg ?? r.szoveg,
-          ujSorokkal.get(kulcs)?.szoveg ?? u.szoveg,
+          `${regiSorokkal.get(kulcs)?.szoveg ?? r.szoveg}\n`,
+          `${ujSorokkal.get(kulcs)?.szoveg ?? u.szoveg}\n`,
         ).blokkok,
       });
     }

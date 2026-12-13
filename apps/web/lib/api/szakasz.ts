@@ -65,7 +65,7 @@ export async function szovegIdoallapotban(
   allapot: Allapot,
   legutolso: boolean,
 ): Promise<string> {
-  // a HEAD-et a napi cache-ből, múltbeli állapotot az immutábilis SHA-ról
+  // a HEAD-et frissen (a CDN-cache fedi), múltbeli állapotot az immutábilis SHA-ról
   const md = legutolso ? await getSzoveg(slug) : await getSzovegAt(allapot.sha, slug);
   if (md === null) throw new ApiHiba(404, `Nincs szöveg: ${slug} @ ${allapot.datum}`);
   return md;

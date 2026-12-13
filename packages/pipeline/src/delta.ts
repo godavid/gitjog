@@ -324,6 +324,10 @@ async function fut(): Promise<void> {
       if (push) await pushRebase();
     }
     await frissessegJelzese(jelentes, []);
+    // Hatályvesztés új időállapot nélkül: a `hatalyos` jelzés itt is frissüljön, mert a
+    // térkép már mentve van, és a következő futás nem látna átmenetet.
+    const retegValtozott = retegValtozasSlugok(regiReteg, retegTerkep, eddigiLista);
+    if (retegValtozott.length > 0) await keresoIndexSzinkron(retegValtozott, eddigiLista, retegTerkep);
     if (!hianyok(jelentes).length) console.log("Nincs új hatályos időállapot.");
     return;
   }

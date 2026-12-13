@@ -9,6 +9,8 @@ import { jsonLdSzoveg } from "@/lib/jsonld";
 import { mdRender } from "@/lib/md";
 
 export const revalidate = 21600;
+// A hatályos szöveg `no-store` fetch (lásd getSzoveg): enélkül a lap kérésenkénti renderelésre váltana.
+export const dynamic = "force-static";
 
 export async function generateStaticParams() {
   const jogszabalyok = await getJogszabalyok();
