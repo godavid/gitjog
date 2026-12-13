@@ -6,6 +6,6 @@ import { szakaszCacheMp } from "@/lib/api/cache-ido";
 
 export const dynamic = "force-dynamic";
 
-// csak a mai napnál korábbi dátum végleges → egy napig cache-elhető; a mai/jövőbeli
-// datumot még érintheti a napi delta, ezért rövid cache (lásd cache-ido.ts)
+// a múltbeli dátum sem végleges (késve felvett, visszadátumozott állapot), ezért 1 óra;
+// a mai/jövőbeli datumot a napi delta is érintheti: 15 perc (lásd cache-ido.ts)
 export const GET = apiRoute(REST.szakasz, szakaszApi, (p) => szakaszCacheMp(p.datum));

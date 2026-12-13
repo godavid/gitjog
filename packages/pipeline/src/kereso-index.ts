@@ -56,6 +56,26 @@ export function deltaSzinkronTetelek(
 }
 
 /**
+ * Azok a jogszabályok, amelyek hatályossági besorolása a futás alatt változott
+ * (`aktiv` -> `lezart`, vagy vissza): a hatályvesztés nem hoz új időállapotot, így
+ * a `bekerult` listából nem látszik, a `szakasz`/`jogszabaly` tábla `hatalyos`
+ * jelzése viszont csak újraírással frissül.
+ */
+export function retegValtozasSlugok(
+  regi: RetegTerkep,
+  uj: RetegTerkep,
+  listaIndex: IndexTetel[],
+): string[] {
+  // Üres régi térkép (hiányzó enumeralas.json): nincs viszonyítási alap, a teljes
+  // újraépítés dolga ez, nem egy napi delté.
+  if (Object.keys(regi).length === 0) return [];
+  const hatalyos = (terkep: RetegTerkep, id: string) => terkep[id] !== "lezart";
+  return listaIndex
+    .filter((t) => hatalyos(regi, t.documentId) !== hatalyos(uj, t.documentId))
+    .map((t) => t.slug);
+}
+
+/**
  * Egy jogszabály teljes újraindexelése: a régi sorai törlődnek, az újak
  * bekerülnek. Tranzakcióban, hogy félkész állapot ne látszódjon.
  */

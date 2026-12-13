@@ -24,7 +24,7 @@
   22 592 diff-oldal azonnal kiesik az indexből: a Bing és az AI-crawlerek nem
   futtatnak JS-t.
 - **IndexNow**: a `public/f2b522b792d5d8381a74992ca28abe51.txt` kulcsfájl igazolja a
-  domaint (nem titok). A napi cron az elmúlt 3 nap változásait jelenti be; a
+  domaint (nem titok). A napi cron az elmúlt 3 napban a repóba FELVETT időállapotokat jelenti be (felvételi napló, `felveve`; a késve felvett, régi hatálybalépésű állapot is bekerül); a
   `CRON_SECRET` env védi. Kézi teljes újraküldés a sitemapokból bármikor lehetséges.
 - **Oldaltípusok, amelyek a keresésre válaszolnak.** A címek és fejlécek a keresők
   nyelvét beszélik, nem a fejlesztőét: a törvényoldal címében ott a hivatalos
@@ -679,7 +679,7 @@ művelet, kulcs nélkül, ugyanabban a Next appban (az első négy 2026-09-16 ó
   `CACHE_VERZIO` léptetése üríti. A REST-
   válaszok CDN-cache-e (`s-maxage`, mindegyiken `stale-while-revalidate=86400`):
   `valtozasok` 15 perc, `kereses` 1 óra, `diff` 1 nap; `szakasz` múltbeli `datum`-mal
-  1 nap, mai vagy jövőbeli `datum`-mal 15 perc, `datum` nélkül 1 óra
+  és `datum` nélkül 1 óra (a késve felvett, visszadátumozott állapot megváltoztatja a választ), mai vagy jövőbeli `datum`-mal 15 perc
   (`apps/web/lib/api/cache-ido.ts`); `szakasz-tortenet` 1 óra, `hatalybalepes` 1 óra (a
   route-fájljukban rögzítve). A `szakasz-tortenet` két dolgot tart SHA szerint,
   lejárat nélkül az adat-cache-ben: időállapotonként egy kompakt §-jegyzéket (kulcs: SHA és

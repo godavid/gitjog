@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
 import { keres, type Talalat } from "@/lib/kereso";
+import { elsoErtek } from "@/lib/kereses-param";
 
 export async function generateMetadata({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string | string[] }>;
 }): Promise<Metadata> {
   const { q } = await searchParams;
-  // hosszkorlát, mint az API-n (lib/api/semak.ts): az FTS ne kapjon óriás bemenetet
-  const kifejezes = (q ?? "").trim().slice(0, 200);
+  // hosszkorlát, mint az API-n (lib/api/semak.ts): az FTS ne kapjon óriás bemenetet;
+  // az ismétlődő `?q=a&q=b` első értéke számít (a Next ilyenkor tömböt ad)
+  const kifejezes = (elsoErtek(q) ?? "").trim().slice(0, 200);
   return {
     title: kifejezes
       ? `„${kifejezes}” — keresés a törvények szövegében`
@@ -33,12 +35,12 @@ export const dynamic = "force-dynamic";
 export default async function KeresesOldal({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; mind?: string }>;
+  searchParams: Promise<{ q?: string | string[]; mind?: string | string[] }>;
 }) {
   const { q, mind } = await searchParams;
   // hosszkorlát, mint az API-n (lib/api/semak.ts): az FTS ne kapjon óriás bemenetet
-  const kifejezes = (q ?? "").trim().slice(0, 200);
-  const mindenben = mind === "1";
+  const kifejezes = (elsoErtek(q) ?? "").trim().slice(0, 200);
+  const mindenben = elsoErtek(mind) === "1";
 
   let talalatok: Talalat[] = [];
   let hiba = false;

@@ -23,6 +23,7 @@ import {
   napiGyoztesek,
   type Idoallapot,
 } from "./crawl.js";
+import { napiCommitUzenet, type FelirtTetel } from "./backfill-commit.js";
 import { markdownGeneralas } from "./normalize.js";
 import { megjelolesIllesztes, parsolSnapshot } from "./parse.js";
 import {
@@ -148,7 +149,7 @@ while (i < esemenyek.length) {
     i++;
   }
 
-  const uzenetSorok: string[] = [];
+  const felirtak: FelirtTetel[] = []; // a ténylegesen felírt jogszabályok (a kész, átugrott nem)
   for (const { js, allapot } of napiak) {
     if (hibasSlugok.has(js.slug)) continue; // korábban validálási hibára futott
     // gyors resume: ha a repó meta.json-ja már tartalmazza ezt a dátumot, a
@@ -203,20 +204,17 @@ while (i < esemenyek.length) {
     const eddigiek = osszesMult.get(js.slug)!.filter((a) => a.datum <= datum);
     await fajlIras(`jogszabalyok/${js.slug}/szoveg.md`, markdownGeneralas(p));
     await fajlIras(`jogszabalyok/${js.slug}/meta.json`, metaJson(js, cim, eddigiek));
-    uzenetSorok.push(
-      `${js.rovidites ?? js.megjeloles}: ${NJT_BASE}/jogszabaly/${js.documentId}.${allapot.version}`,
-    );
+    felirtak.push({
+      nev: js.rovidites ?? js.megjeloles,
+      sor: `${js.rovidites ?? js.megjeloles}: ${NJT_BASE}/jogszabaly/${js.documentId}.${allapot.version}`,
+    });
     kesz++;
   }
 
-  if (uzenetSorok.length === 0) continue; // a nap összes tétele kihagyva
-  const nevek = napiak.filter((n) => !hibasSlugok.has(n.js.slug)).map((n) => n.js.rovidites ?? n.js.megjeloles);
-  const cim =
-    nevek.length === 1
-      ? `${nevek[0]} — időállapot ${datum}`
-      : `Időállapotok ${datum}: ${nevek.join(", ")}`;
-  const uzenet = `${cim}\n\nForrás (njt):\n${uzenetSorok.map((s) => `- ${s}`).join("\n")}`;
-  const commitolt = await commit(uzenet.length > 60_000 ? cim : uzenet, datum);
+  if (felirtak.length === 0) continue; // a nap összes tétele kihagyva
+  const nevek = felirtak.map((f) => f.nev);
+  const uzenet = napiCommitUzenet(datum, felirtak);
+  const commitolt = await commit(uzenet, datum);
   if (commitolt) commitSzamlalo++;
   console.log(
     `[${kesz}/${esemenyek.length}] ${datum}: ${nevek.length > 8 ? `${nevek.length} jogszabály` : nevek.join(", ")}${commitolt ? "" : " (már megvolt)"}`,

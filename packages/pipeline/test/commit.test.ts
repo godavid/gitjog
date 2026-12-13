@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { allapotShaTerkep, allapotTetel, datumEnv, shaTerkepParse } from "../src/commit.js";
+import { allapotShaTerkep, allapotTetel, datumEnv, metaCimVisszaallitas, shaTerkepParse } from "../src/commit.js";
 import { modositoBlokk } from "../src/labjegyzet.js";
 
 const execFileP = promisify(execFile);
@@ -204,5 +204,26 @@ describe("allapotShaTerkep (ideiglenes repón)", () => {
     expect(t.get("2026-11-05")).toBe(allapotSha);
     expect(t.get("2026-11-05")).not.toBe(indexSha);
     expect(t.size).toBe(1);
+  });
+});
+
+describe("metaCimVisszaallitas (HEAD-helyreállítás)", () => {
+  const meta = (cim: string, allapotok: { datum: string }[]) =>
+    JSON.stringify({ documentId: "2013-5-00-00", cim, slug: "x", allapotok }, null, 2) + "\n";
+
+  it("a legutóbbi állapot címe tér vissza, az állapotlista a mostani marad", () => {
+    const mostani = meta("régi cím", [{ datum: "2020-01-01" }, { datum: "2021-01-01" }, { datum: "2022-01-01" }]);
+    const utolso = meta("a legutóbbi állapot címe", [{ datum: "2020-01-01" }, { datum: "2022-01-01" }]);
+    const eredmeny = JSON.parse(metaCimVisszaallitas(mostani, utolso));
+    expect(eredmeny.cim).toBe("a legutóbbi állapot címe");
+    expect(eredmeny.allapotok).toHaveLength(3);
+    expect(eredmeny.documentId).toBe("2013-5-00-00");
+  });
+
+  it("azonos formátumot ír (két szóköz, záró sortörés), és hiányzó címnél nem változtat", () => {
+    const mostani = meta("a", [{ datum: "2020-01-01" }]);
+    expect(metaCimVisszaallitas(mostani, meta("a", []))).toBe(mostani);
+    expect(metaCimVisszaallitas(mostani, "{}")).toBe(mostani);
+    expect(metaCimVisszaallitas(mostani, JSON.stringify({ cim: "" }))).toBe(mostani);
   });
 });

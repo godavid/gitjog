@@ -6,6 +6,7 @@ import { hivatkozasParse, paragrafusKivag, szakaszKeres, szakaszokraBont } from 
 import { getSzoveg, type JogszabalyTetel } from "@/lib/adat";
 import { jogszabalyFeloldas } from "@/lib/hivatkozas-feloldas";
 import { keresTeljes } from "@/lib/kereso";
+import { talalatSzoveg } from "@/lib/api/talalat-szoveg";
 import {
   ApiHiba,
   csonkol,
@@ -123,7 +124,7 @@ export async function keresesApi({ q, hatalyos = true, limit }: KeresesParam): P
       cim: s.jogszabalyCim,
       szakasz_cim: s.szakasz,
       horgony: s.horgony,
-      ...csonkol(s.szoveg, KORLAT.keresesSzoveg),
+      ...csonkol(talalatSzoveg(s.szoveg, s.reszlet), KORLAT.keresesSzoveg),
       hatalyos: s.hatalyos,
       url: jogszabalyUrl(s.slug, s.horgony),
     })),

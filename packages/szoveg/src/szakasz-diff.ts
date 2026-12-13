@@ -13,7 +13,7 @@ export interface SzakaszValtozas {
   tipus: SzakaszValtozasTipus;
   regi: string | null;
   uj: string | null;
-  /** csak `modosult`-nál: sorszintű blokkok */
+  /** csak `modosult`-nál: a § bekezdéseinek (sorainak) blokkjai; a `regi`/`uj` szöveg egysoros */
   blokkok?: Blokk[];
 }
 
@@ -41,6 +41,10 @@ function kulcsok(szakaszok: Szakasz[]): Map<string, Szakasz> {
 export function szakaszDiff(regiMd: string, ujMd: string): SzakaszValtozas[] {
   const regi = kulcsok(szakaszokraBont(regiMd));
   const uj = kulcsok(szakaszokraBont(ujMd));
+  // A blokkokhoz ugyanaz a darabolás, de a § sorait sortöréssel fűzzük össze: az
+  // egysorosra lapított szöveg minden módosult §-t egyetlen sornak számolna.
+  const regiSorokkal = kulcsok(szakaszokraBont(regiMd, "\n"));
+  const ujSorokkal = kulcsok(szakaszokraBont(ujMd, "\n"));
   const valtozasok: SzakaszValtozas[] = [];
 
   for (const [kulcs, u] of uj) {
@@ -54,7 +58,12 @@ export function szakaszDiff(regiMd: string, ujMd: string): SzakaszValtozas[] {
         tipus: "modosult",
         regi: r.szoveg,
         uj: u.szoveg,
-        blokkok: valtozasSzamitas(r.szoveg, u.szoveg).blokkok,
+        // záró sortörés mindkét oldalon: a § szövege vágott, és a diffLines az
+        // utolsó sort csak sortöréssel zárva tartja egyezőnek a következő sor előtt
+        blokkok: valtozasSzamitas(
+          `${regiSorokkal.get(kulcs)?.szoveg ?? r.szoveg}\n`,
+          `${ujSorokkal.get(kulcs)?.szoveg ?? u.szoveg}\n`,
+        ).blokkok,
       });
     }
   }

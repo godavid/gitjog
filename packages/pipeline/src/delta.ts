@@ -49,7 +49,7 @@ import { ERVENYES_SHA, type AllapotBejegyzes as IndexAllapot } from "./index-ell
 import { kihagyottakSzuro, type KihagyottTetel } from "./kihagyottak.js";
 import { labjegyzetekKiolvasasa, modositoBlokk, ujModositok, type ModositoSor } from "./labjegyzet.js";
 import { AGENTS_MD } from "./sablonok.js";
-import type { IndexTetel } from "./kereso-index.js";
+import { retegValtozasSlugok, type IndexTetel } from "./kereso-index.js";
 import {
   ADAT_REPO_DIR,
   allapotShaTerkep,
@@ -57,6 +57,7 @@ import {
   commit,
   fajlIras,
   git,
+  metaCimVisszaallitas,
   metaJson,
   pushRebase,
   type IndexBejegyzes,
@@ -218,6 +219,8 @@ async function fut(): Promise<void> {
   const alap = await teljesJogszabalyLista();
   const eddigiLista = await listaIndexOlvas();
   const retegTerkep = await retegTerkepOlvas(ADAT_REPO_DIR);
+  // a futás előtti besorolás: a hatályvesztés (aktiv -> lezart) a keresőindexet is frissíti
+  const regiReteg = { ...retegTerkep };
   const vanTerkep = Object.keys(retegTerkep).length > 0;
   const elozo = await elozoJelentes(ADAT_REPO_DIR);
   const ujra = elozo ? [...elozo.sikertelen, ...elozo.potlando, ...elozo.anomaliak,
@@ -321,6 +324,10 @@ async function fut(): Promise<void> {
       if (push) await pushRebase();
     }
     await frissessegJelzese(jelentes, []);
+    // Hatályvesztés új időállapot nélkül: a `hatalyos` jelzés itt is frissüljön, mert a
+    // térkép már mentve van, és a következő futás nem látna átmenetet.
+    const retegValtozott = retegValtozasSlugok(regiReteg, retegTerkep, eddigiLista);
+    if (retegValtozott.length > 0) await keresoIndexSzinkron(retegValtozott, eddigiLista, retegTerkep);
     if (!hianyok(jelentes).length) console.log("Nincs új hatályos időállapot.");
     return;
   }
@@ -460,6 +467,18 @@ async function fut(): Promise<void> {
     }
     const szoveg = await git(["show", `${utolso.sha}:jogszabalyok/${js.slug}/szoveg.md`]);
     await fajlIras(`jogszabalyok/${js.slug}/szoveg.md`, szoveg);
+    // A meta.json címe is a legutóbbi állapoté legyen (a késve bekerült állapot
+    // címe eltérhet); a régi commit meta.json-a nélkül (régi adat) marad a mostani.
+    let utolsoMeta: string | undefined;
+    try {
+      utolsoMeta = await git(["show", `${utolso.sha}:jogszabalyok/${js.slug}/meta.json`]);
+    } catch (e) {
+      console.warn(`[HEAD-helyreállítás] ${js.slug}: nincs meta.json a ${utolso.datum} commitjában (${(e as Error).message})`);
+    }
+    if (utolsoMeta !== undefined) {
+      const mostaniMeta = await readFile(join(ADAT_REPO_DIR, "jogszabalyok", js.slug, "meta.json"), "utf8");
+      await fajlIras(`jogszabalyok/${js.slug}/meta.json`, metaCimVisszaallitas(mostaniMeta, utolsoMeta));
+    }
     const nev = js.rovidites ?? js.megjeloles;
     const blokk = modositoBlokk([{ nev, modositok: utolso.modositok }]);
     const torzs = blokk ? `\n\nForrás (njt):\n- ${nev}: ${NJT_BASE}/jogszabaly/${js.documentId}.${utolso.verzio}${blokk}` : "";
@@ -540,7 +559,9 @@ async function fut(): Promise<void> {
   }
 
   await frissessegJelzese(jelentes, naploTetelek);
-  await keresoIndexSzinkron(valtozottSlugok, listaIndex, retegTerkep);
+  // Hatályvesztésnél nincs új időállapot, mégis változik a `hatalyos` jelzés.
+  const retegValtozott = retegValtozasSlugok(regiReteg, retegTerkep, listaIndex);
+  await keresoIndexSzinkron([...new Set([...valtozottSlugok, ...retegValtozott])], listaIndex, retegTerkep);
 
   if (anomaliak.size > 0) {
     const sorok = [...anomaliak.values()].map((a) => `- ${a.uzenet}`).join("\n");

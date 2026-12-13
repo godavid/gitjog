@@ -54,7 +54,7 @@ const varj = (ms: number) => new Promise((kesz) => setTimeout(kesz, ms));
  *   szolgálna ki. Az ilyen fájlokat ezért mindig frissen kérjük le, és az
  *   eredményt a hívó oldalán `unstable_cache` tartja el (kis méretben).
  */
-type Mod = "napi" | "orokre" | "friss";
+export type Mod = "napi" | "orokre" | "friss";
 
 /**
  * A `null` kizárólag azt jelenti, hogy a fájl nem létezik (HTTP 404) — a hívók
@@ -228,14 +228,23 @@ export const getAllomanyStatisztika = unstable_cache(
 );
 
 /** egy jogszabály állapotlistája a kis per-törvény fájlból */
-export async function getAllapotokSlug(slug: string): Promise<Allapot[]> {
-  const nyers = await rawFetch(`main/jogszabalyok/${slug}/allapotok.json`);
+export async function getAllapotokSlug(slug: string, mod: Mod = "napi"): Promise<Allapot[]> {
+  const nyers = await rawFetch(`main/jogszabalyok/${slug}/allapotok.json`, mod);
   if (!nyers) return [];
   return JSON.parse(nyers) as Allapot[];
 }
 
+/**
+ * Egy jogszabály hatályos szövege. Mindig frissen jön (`friss`): a `szoveg.md`
+ * egyes jogszabályoknál 2 MB fölé nőhet (a legnagyobb ismert 2,3 MB), és a Next
+ * adat-cache a fölötti választ nem tárolja el — a korábbi, még beférő bejegyzés
+ * viszont stale-ként visszajönne, és a jogszabály hetekig a régi szöveget
+ * mutatná. A jogszabály-oldal `force-static` (ISR), a `szoveg.md` route `force-static`,
+ * a § oldal kis `unstable_cache`-eredményt tart; a REST és az MCP `szakasz` és
+ * `kereses` hívásai viszont kérésenként letöltik (REST-en a CDN `s-maxage` fedi).
+ */
 export async function getSzoveg(slug: string): Promise<string | null> {
-  return rawFetch(`main/jogszabalyok/${slug}/szoveg.md`);
+  return rawFetch(`main/jogszabalyok/${slug}/szoveg.md`, "friss");
 }
 
 /** egy múltbeli időállapot szövege az azt rögzítő commit SHA-jánál (immutábilis) */
@@ -256,8 +265,8 @@ export interface FelvetelSor {
 }
 
 /** a felvételi napló egy havi fájlja („2026-09"); hiányzó hónapra `null` */
-export async function getFelvetelNaplo(honap: string): Promise<FelvetelSor[] | null> {
-  const nyers = await rawFetch(`main/index/felvetel/${honap}.jsonl`);
+export async function getFelvetelNaplo(honap: string, mod: Mod = "napi"): Promise<FelvetelSor[] | null> {
+  const nyers = await rawFetch(`main/index/felvetel/${honap}.jsonl`, mod);
   if (nyers === null) return null;
   return nyers
     .split("\n")
