@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deltaSzinkronTetelek, szakaszSorok } from "../src/kereso-index.js";
+import { deltaSzinkronTetelek, retegValtozasSlugok, szakaszSorok } from "../src/kereso-index.js";
 
 const TETEL = {
   slug: "2013-evi-v-torveny-ptk",
@@ -57,5 +57,34 @@ describe("deltaSzinkronTetelek", () => {
     );
 
     expect(tetelek).toEqual([{ tetel: perzisztalt, hatalyos: false }]);
+  });
+});
+
+describe("retegValtozasSlugok", () => {
+  const MASIK = { ...TETEL, slug: "masik", documentId: "2012-1-00-00" };
+
+  it("a hatályvesztés (aktiv -> lezart) új időállapot nélkül is újraindexelést kér", () => {
+    const slugok = retegValtozasSlugok(
+      { [TETEL.documentId]: "aktiv", [MASIK.documentId]: "aktiv" },
+      { [TETEL.documentId]: "lezart", [MASIK.documentId]: "aktiv" },
+      [TETEL, MASIK],
+    );
+    expect(slugok).toEqual([TETEL.slug]);
+  });
+
+  it("a visszaaktiválás is változás; a változatlan és a nem hatályossági átmenet nem", () => {
+    expect(
+      retegValtozasSlugok({ [TETEL.documentId]: "lezart" }, { [TETEL.documentId]: "aktiv" }, [TETEL]),
+    ).toEqual([TETEL.slug]);
+    expect(
+      retegValtozasSlugok({ [TETEL.documentId]: "lezart" }, { [TETEL.documentId]: "lezart" }, [TETEL]),
+    ).toEqual([]);
+    expect(
+      retegValtozasSlugok({ [TETEL.documentId]: "aktiv" }, { [TETEL.documentId]: "nincs-szoveg" }, [TETEL]),
+    ).toEqual([]);
+  });
+
+  it("az ismeretlen (hiányzó) régi besorolás hatályosnak számít", () => {
+    expect(retegValtozasSlugok({}, { [TETEL.documentId]: "lezart" }, [TETEL])).toEqual([TETEL.slug]);
   });
 });

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { evOf, getJogszabalyok } from "@/lib/adat";
+import { evParamSzam } from "@/lib/ev-param";
 
 export const revalidate = 86400;
 
@@ -17,7 +18,8 @@ export async function generateMetadata({
   params: Promise<{ ev: string }>;
 }): Promise<Metadata> {
   const { ev } = await params;
-  const tetelek = (await getJogszabalyok()).filter((j) => evOf(j) === Number(ev));
+  const evSzam = evParamSzam(ev);
+  const tetelek = evSzam === null ? [] : (await getJogszabalyok()).filter((j) => evOf(j) === evSzam);
   return {
     title: `${ev}. évi törvények — mind a ${tetelek.length}, teljes szöveggel`,
     description: `A ${ev}. évben kihirdetett ${tetelek.length} törvény listája, teljes szöveggel és változástörténettel.`,
@@ -31,10 +33,11 @@ export default async function EvOldal({
   params: Promise<{ ev: string }>;
 }) {
   const { ev: evParam } = await params;
-  const ev = Number(evParam);
+  const ev = evParamSzam(evParam);
+  if (ev === null) notFound();
   const jogszabalyok = await getJogszabalyok();
   const tetelek = jogszabalyok.filter((j) => evOf(j) === ev);
-  if (!Number.isInteger(ev) || tetelek.length === 0) notFound();
+  if (tetelek.length === 0) notFound();
 
   const evek = [...new Set(jogszabalyok.map(evOf))].sort((a, b) => a - b);
   const i = evek.indexOf(ev);

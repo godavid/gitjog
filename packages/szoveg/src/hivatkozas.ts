@@ -21,7 +21,9 @@ export interface Hivatkozas {
   paragrafus?: string;
 }
 
-const MEGJELOLES = /^(\d{4})\.?\s*évi\s+([ivxlcdm]+)\.?\s*(?:törvény|tv\.?)?/i;
+// A római szám után szóhatár kell: „2012. évi igazságügyi változások” ne legyen
+// „2012. évi I.” (az `i` az „igazságügyi” első betűje).
+const MEGJELOLES = /^(\d{4})\.?\s*évi\s+([ivxlcdm]+)(?![\p{L}\d])\.?\s*(?:törvény|tv\.?)?/iu;
 // korlátos számjegyek: a nyílt \d+ hosszú számsoron négyzetes (ReDoS)
 const PARAGRAFUS = /(\d{1,5}(?::\d{1,5})?(?:\/[a-z])?)\.?\s*§/i;
 // 1–2 szó, az első nagybetűs, max 12 karakter — „Ptk.", „Fftv.", „Áfa tv."

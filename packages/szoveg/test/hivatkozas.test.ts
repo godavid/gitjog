@@ -35,6 +35,15 @@ describe("hivatkozasParse", () => {
   it("§ önmagában (jogszabály nélkül) nem feloldható", () => {
     expect(hivatkozasParse("18. §")).toBeNull();
   });
+  it("természetes nyelvű mondat, amely „évi” + római betűvel kezdődő szóval indul, nem hivatkozás", () => {
+    expect(hivatkozasParse("2012. évi igazságügyi változások")).toBeNull();
+    expect(hivatkozasParse("2013. évi vagyonjogi módosítások")).toBeNull();
+    expect(hivatkozasParse("2013 évi lakásügyi törvény")).toBeNull();
+    // a valódi megjelölés továbbra is felismerhető, szóhatárral is
+    expect(hivatkozasParse("2012. évi I. törvény")?.documentId).toBe("2012-1-00-00");
+    expect(hivatkozasParse("2013 évi cxxii tv")?.documentId).toBe("2013-122-00-00");
+    expect(hivatkozasParse("2013. évi CXXII.")?.documentId).toBe("2013-122-00-00");
+  });
   it("hibás római számra nem dob, null-t ad", () => {
     expect(hivatkozasParse("2013. évi VVVV. törvény")).toBeNull();
   });

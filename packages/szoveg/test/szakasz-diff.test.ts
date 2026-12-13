@@ -26,6 +26,21 @@ describe("szakaszDiff", () => {
     expect(v).toHaveLength(1);
     expect(v[0]).toMatchObject({ horgony: "", tipus: "modosult" });
   });
+  it("egy hosszú § egyetlen módosult sora csak a saját blokkját adja, a sorszámok a valódi változást számolják", () => {
+    const regi = "# T\n## 1. §\n(1) első\n(2) második\n(3) harmadik\n## 2. §\nx";
+    const uj = "# T\n## 1. §\n(1) első\n(2) második módosítva\n(3) harmadik\n## 2. §\nx";
+    const v = szakaszDiff(regi, uj);
+    expect(v).toHaveLength(1);
+    expect(v[0]!.blokkok).toEqual([
+      { tipus: "kontextus", sorok: ["(1) első"] },
+      { tipus: "torolt", sorok: ["(2) második"] },
+      { tipus: "uj", sorok: ["(2) második módosítva"] },
+      { tipus: "kontextus", sorok: ["(3) harmadik"] },
+    ]);
+    // a regi/uj mező változatlanul egysoros szöveg
+    expect(v[0]!.regi).toBe("(1) első (2) második (3) harmadik");
+    expect(szakaszDiffOsszegzes(v)).toMatchObject({ modosult: 1, hozzaadott_sor: 1, torolt_sor: 1 });
+  });
   it("összegzés", () => {
     const uj = "# T\n## 1. §\nalfa\n## 2. §\nbéta módosítva\n## 4. §\ndelta";
     expect(szakaszDiffOsszegzes(szakaszDiff(REGI, uj))).toMatchObject({ modosult: 1, uj: 1, torolt: 1 });

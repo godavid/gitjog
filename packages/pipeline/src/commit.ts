@@ -162,6 +162,20 @@ export function metaJson(
 }
 
 /**
+ * A HEAD-helyreállításnál a `szoveg.md` a legutóbbi állapot commitjából tér
+ * vissza; a `meta.json` címének is a legutóbbi állapotéhoz kell tartoznia (az
+ * index ezt a címet viszi a jogszabalyok.json-ba). Csak a `cim` cserélődik: az
+ * `allapotok` lista a mostani, a késve bekerült állapottal együtt marad.
+ * @param mostani a lemezen lévő meta.json szövege
+ * @param utolsoMeta a legutóbbi állapot commitjában lévő meta.json szövege
+ */
+export function metaCimVisszaallitas(mostani: string, utolsoMeta: string): string {
+  const cim = (JSON.parse(utolsoMeta) as { cim?: unknown }).cim;
+  if (typeof cim !== "string" || cim === "") return mostani;
+  return JSON.stringify({ ...(JSON.parse(mostani) as object), cim }, null, 2) + "\n";
+}
+
+/**
  * Egységes index-építés a repóban lévő meta.json-okból: index/jogszabalyok.json,
  * index/allapotok.json ÉS jogszabalyonként allapotok.json (a weboldal a kicsit
  * olvassa a több MB-os központi helyett). A meta nélküli (ki nem játszott)

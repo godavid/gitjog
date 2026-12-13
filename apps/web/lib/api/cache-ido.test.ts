@@ -9,9 +9,11 @@ test("datum nélkül közepes cache", () => {
   assert.equal(szakaszCacheMp(undefined, "2026-10-23"), 3_600);
 });
 
-test("múltbeli datum egy napig cache-elhető", () => {
-  assert.equal(szakaszCacheMp("2026-10-22", "2026-10-23"), 86_400);
-  assert.equal(szakaszCacheMp("2024-01-01", "2026-10-23"), 86_400);
+test("múltbeli datum is csak rövid ideig cache-elhető: a késve felvett állapot megváltoztatja", () => {
+  assert.equal(szakaszCacheMp("2026-10-22", "2026-10-23"), 3_600);
+  assert.equal(szakaszCacheMp("2024-01-01", "2026-10-23"), 3_600);
+  // soha nem a korábbi, napos értékű cache
+  assert.ok(szakaszCacheMp("2000-01-01", "2026-10-23") < 86_400);
 });
 
 test("mai datum rövid cache — a napi delta még módosíthatja", () => {

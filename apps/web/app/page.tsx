@@ -4,6 +4,7 @@ import { KodSor } from "@/components/KodSor";
 import { evOf, getJogszabalyok, getLegutobbiValtozasok } from "@/lib/adat";
 import { ADAT_REPO_URL, MCP_URL } from "@/lib/csatornak";
 import { datumSzoveg } from "@/lib/datum";
+import { evtizedCimke } from "@/lib/evtized";
 
 export const revalidate = 21600;
 
@@ -31,13 +32,6 @@ export async function generateMetadata(): Promise<Metadata> {
  * marad, az index sorrendjében (a rendezés stabil).
  */
 const ELOL = ["Ptk.", "Btk.", "Mt.", "Szja tv.", "Áfa tv.", "Be.", "Pp.", "Ákr.", "Nkt.", "Eütv."];
-
-/** „1820-as évek” alakú címke; a negyvenes és hetvenes évek -es ragosak */
-function evtizedCimke(evtized: number): string {
-  const ketjegy = evtized % 100;
-  const rag = ketjegy === 40 || ketjegy === 70 ? "es" : "as";
-  return `${evtized}-${rag} évek`;
-}
 
 export default async function Fooldal() {
   const [jogszabalyok, frissek] = await Promise.all([

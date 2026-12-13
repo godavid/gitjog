@@ -234,8 +234,16 @@ export async function getAllapotokSlug(slug: string): Promise<Allapot[]> {
   return JSON.parse(nyers) as Allapot[];
 }
 
+/**
+ * Egy jogszabály hatályos szövege. Mindig frissen jön (`friss`): a `szoveg.md`
+ * egyes jogszabályoknál 2 MB fölé nőhet (a legnagyobb ismert 2,3 MB), és a Next
+ * adat-cache a fölötti választ nem tárolja el — a korábbi, még beférő bejegyzés
+ * viszont stale-ként visszajönne, és a jogszabály hetekig a régi szöveget
+ * mutatná. A hívók statikusan (ISR) vagy kis, cache-elt eredményen keresztül
+ * használják, ezért a nagy szöveg nem kerül minden kérésnél letöltésre.
+ */
 export async function getSzoveg(slug: string): Promise<string | null> {
-  return rawFetch(`main/jogszabalyok/${slug}/szoveg.md`);
+  return rawFetch(`main/jogszabalyok/${slug}/szoveg.md`, "friss");
 }
 
 /** egy múltbeli időállapot szövege az azt rögzítő commit SHA-jánál (immutábilis) */
