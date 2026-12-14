@@ -56,6 +56,13 @@ const varj = (ms: number) => new Promise((kesz) => setTimeout(kesz, ms));
  */
 export type Mod = "napi" | "orokre" | "friss";
 
+function kapcsolatMegszakadt(hiba: unknown): boolean {
+  if (!(hiba instanceof TypeError)) return false;
+  const ok = hiba.cause;
+  return typeof ok === "object" && ok !== null && "code" in ok &&
+    (ok.code === "ECONNRESET" || ok.code === "UND_ERR_SOCKET");
+}
+
 /**
  * A `null` kizárólag azt jelenti, hogy a fájl nem létezik (HTTP 404) — a hívók
  * ebből `notFound()`-ot csinálnak. Átmeneti hibánál (429 rate limit, 5xx) ezért
@@ -66,21 +73,26 @@ export type Mod = "napi" | "orokre" | "friss";
 async function rawFetch(utvonal: string, mod: Mod = "napi"): Promise<string | null> {
   const url = `${RAW}/${utvonal}`;
   for (let probalkozas = 0; ; probalkozas++) {
-    const valasz = await fetch(
-      url,
-      mod === "friss"
-        ? { cache: "no-store" }
-        : { next: { revalidate: mod === "orokre" ? false : REVALIDATE, tags: [ADAT_TAG] } },
-    );
-    if (valasz.status === 404) return null;
-    if (valasz.ok) return valasz.text();
+    const utolso = probalkozas === 2;
+    // A Next a kapott objektumból törölheti a next vagy a cache mezőt.
+    const beallitasok: RequestInit = mod === "friss"
+      ? { cache: "no-store" }
+      : { next: { revalidate: mod === "orokre" ? false : REVALIDATE, tags: [ADAT_TAG] } };
+    // Ismétléskor a signal nélkül a Next az első kérés hibáját használná fel újra.
+    if (probalkozas > 0) beallitasok.signal = new AbortController().signal;
+    try {
+      const valasz = await fetch(url, beallitasok);
+      if (valasz.status === 404) return null;
+      if (valasz.ok) return await valasz.text();
 
-    const atmeneti = valasz.status === 429 || valasz.status >= 500;
-    if (atmeneti && probalkozas < 2) {
-      await varj(500 * 2 ** probalkozas);
-      continue;
+      const atmeneti = valasz.status === 429 || valasz.status >= 500;
+      if (!atmeneti || utolso) {
+        throw new Error(`Adat-repo fetch hiba: HTTP ${valasz.status} — ${utvonal}`);
+      }
+    } catch (hiba) {
+      if (utolso || !kapcsolatMegszakadt(hiba)) throw hiba;
     }
-    throw new Error(`Adat-repo fetch hiba: HTTP ${valasz.status} — ${utvonal}`);
+    await varj(500 * 2 ** probalkozas);
   }
 }
 

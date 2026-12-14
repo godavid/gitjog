@@ -53,6 +53,11 @@
 - **A Search Console / Bing tokenje környezeti változóból jön**:
   `GOOGLE_SITE_VERIFICATION`, illetve `BING_SITE_VERIFICATION` (Vercel env, Production).
   Ha nincs beállítva, a meta kimarad — a bekötés tehát nem igényel kódmódosítást.
+- **Megszakadt adatletöltés**: az `apps/web/lib/adat.ts` fájlban a `rawFetch`
+  legfeljebb háromszor próbálkozik, ha a kapcsolat megszakad (`ECONNRESET`,
+  `UND_ERR_SOCKET`), vagy 429-es, illetve 5xx választ kap. Az ismétlések előtt
+  500, majd 1000 ms-ot vár. Az új `AbortSignal` miatt a Next nem használja fel
+  újra a sikertelen kérést. A gyorsítótár beállításai nem változnak.
 - **Cache-csapda**: az `index/allapotok.json` ~3,4 MB (2026-11-07; 2026-08-10-én 4,4 MB), nem fér a Next adat-cache 2 MB-os
   limitjébe. Ezért `cache: "no-store"`-ral jön, és a belőle számolt rövid eredményt
   `unstable_cache` tartja el. Ha ezt valaki visszaállítja `revalidate`-re, egy régi,
