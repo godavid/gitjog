@@ -9,8 +9,10 @@ overrides:
   "nanoid@<3.3.18": "^3.3.18"
   # GHSA-rfgv-xxqx-mfg5, GHSA-w293-vg96-wgc3 (high): a cheerio tranzitív undici-ja; javított a 7.29.1
   # GHSA-xjj6-f33q-929c (high): túl sok content-encoding; javított a 7.30.1
-  "undici@>=7.0.0 <7.30.1": "^7.30.1"
+  # GHSA-8gc2-q8ww-ghwg, GHSA-h5rf-4xrf-76mc (high) és további 17 advisory; javított a 7.30.4
+  "undici@>=7.0.0 <7.30.4": "^7.30.4"
   # GHSA-mrhx-c7xc-m3w5 (high): a Zod memóriát fogyaszt a túl nagy kollekción; az MCP szerver SDK tranzitív zod-ja; javított a 4.6.6
   "zod@<4.6.6": "^4.6.6"
   # GHSA-587h-7wmj-h5pm (high): a vitest tranzitív vite-ja (launch-editor); javított a 7.3.7
-  "vite@>=7.0.0 <7.3.7": "^7.3.7"
+  # GHSA-p4f5-76q4-ffq7 (critical): a vitest tranzitív vite-ja; javított a 7.3.8
+  "vite@>=7.0.0 <7.3.8": "^7.3.8"
