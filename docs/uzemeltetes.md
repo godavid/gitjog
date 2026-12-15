@@ -335,7 +335,7 @@ ez volt a tanulság.)
      `NYILT_ADAT_REPO_DIR=<klón> pnpm --filter @gitjog/pipeline index-ellenorzes`.
      <!-- INFERRED: verify -->
    - **„N verziólista-kérés hiúsult meg M-ből — njt-kimaradás vagy blokkolás? Nem
-     commitolok.”** (`MAX_HALOZATI_HIBA` = 20 a `delta.ts`-ben): njt-oldali gond; a futás
+     commitolok.”** (`MAX_HALOZATI_HIBA` = 20 a `frissesseg.ts`-ben): njt-oldali gond; a futás
      semmit nem commitol, a következő újrapróbál. Ha tartós: host, User-Agent és végpontok
      a `crawl.ts`-ben (lásd fent).
    - **Nincs napi futás, és issue sincs:** a workflow lehet letiltva (hosszú backfill
