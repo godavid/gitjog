@@ -1,13 +1,15 @@
 // OpenAPI 3.1 leírás a REST-végpontokról — a WebFetch-es agentek ezt olvassák.
 // A paraméter-leírások a sémákkal közösek (lib/api/semak.ts), így nem csúsznak szét.
 
+import { z } from "zod";
 import { KORLAT, MEGJEGYZES } from "@/lib/api/kozos";
-import { LEIRAS as L } from "@/lib/api/semak";
+import { LEIRAS as L, REST } from "@/lib/api/semak";
 import { OLDAL_URL } from "@/lib/sitemap";
 
 export const dynamic = "force-static";
 export const revalidate = 86_400;
 
+const { minLength, maxLength } = z.toJSONSchema(REST.kereses.shape.q, { io: "input" });
 const datum = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", example: "2024-01-01" };
 const q = (nev: string, leiras: string, sema: object, kotelezo = false) => ({
   name: nev,
@@ -46,7 +48,7 @@ export function GET() {
           operationId: "kereses",
           summary: "Keresés vagy hivatkozás feloldása — a § teljes szövegével",
           parameters: [
-            q("q", L.q, { type: "string" }, true),
+            q("q", L.q, { type: "string", minLength, maxLength }, true),
             q("hatalyos", L.hatalyos, { type: "boolean", default: true }),
             q("limit", L.keresesLimit, { type: "integer", default: KORLAT.keresesAlap, maximum: KORLAT.keresesMax }),
           ],
