@@ -572,7 +572,10 @@ titok, mindkettő `pull_request` (nem `pull_request_target`) és `push` a main-r
   test` (szoveg és pipeline vitest, web `node --test`; a 4 golden-hash teszt
   lemez-cache nélkül kimarad), `tsc` a pipeline-ra (`--noEmit`) és a szoveg-re, külön
   jobban a web `next build` (a régi Supabase env ártalmatlan helykitöltő, a build nem
-  használja; a `KERESO_DB_URL` build közben nem kell, a kapcsolat lusta). Összesítő check: `teszt`. 2026-11-09 óta a ruleset (23985520) ezt a checket is követeli,
+  használja; a `KERESO_DB_URL` build közben nem kell, a kapcsolat lusta). A pipeline
+  tesztjei közt fut a `diffnezet-szerver.test.ts` kapu: a `DiffNezet` és a közvetlen
+  importjai nem `"use client"` modulok. Összesítő check: `teszt`. 2026-11-09 óta a
+  ruleset (23985520) ezt a checket is követeli,
   a `kapuk`-tal együtt.
 - **`.github/workflows/kapuk.yml`** (`Kapuk`): `import-hatar` (a web és a szoveg nem
   importál a pipeline-ból; a szoveg nem importál `next`, `react`, `postgres`,
