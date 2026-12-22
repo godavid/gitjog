@@ -151,7 +151,7 @@ Next-útmutató, de ne commitold); az `apps/web/public/` IndexNow-kulcsfájlját
 - Doksi, azonosító, komment, commit, PR és felhasználói szöveg: magyar. Angol csak a
   külső agenteknek szóló szöveg: `packages/pipeline/src/sablonok.ts` `AGENTS_MD`,
   `server.json`.
-- Nincs `any` típus; adatalakhoz `interface` a fájl tetején.
+- Nincs `any` típus `[kapu: teszt, nincs-any.test.ts]`; adatalakhoz `interface` a fájl tetején.
 - Commit: magyar, javításnál `fix(<terület>): …`; a squash-merge `(#szám)`-ot fűz hozzá.
 
 ## Szótár
