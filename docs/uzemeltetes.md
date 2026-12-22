@@ -347,12 +347,11 @@ ez volt a tanulság.)
    `pnpm --filter @gitjog/pipeline test` (parser, normalizáló, őrök), a szövegmodulé
    `pnpm --filter @gitjog/szoveg test`; egy fájl:
    `pnpm --filter @gitjog/pipeline exec vitest run test/normalize.test.ts`. A
-   `test/normalize.test.ts` mini fixture-je minden futásban ellenőrzi a determinizmust,
-   a golden hashek viszont CSAK akkor futnak, ha a lemez-cache-ben (`data/cache` vagy
-   `NYILT_CACHE_DIR`) megvan a négy snapshot (`describe.skipIf`) — friss klónban vagy
-   worktree-ben csendben kimaradnak, ott a zöld futás nem bizonyítja a byte-azonos
-   kimenetet. Ha a normalizálás SZÁNDÉKOSAN változott, regeneráld a golden hasheket
-   (`parse-proba` + `shasum -a 256`) a `packages/pipeline/test/normalize.test.ts`-ben.
+   `test/normalize.test.ts` mini fixture-je és a négy golden hash minden futásban
+   ellenőrzi a byte-azonos kimenetet: a golden bemenetek a
+   `test/fixtures/golden/` gzip-elt njt-snapshotjai (hiányzó fájl = piros teszt).
+   Ha a normalizálás SZÁNDÉKOSAN változott, írd át a golden hasheket a teszt
+   hibakimenetében kapott értékekre a `packages/pipeline/test/normalize.test.ts`-ben.
    Vigyázz: a golden-változás azt jelenti, hogy a teljes history diffje "ugrik" egyet
    a következő delta-commitnál — kerüld, ha csak lehet.
 5. Kézi delta-futtatás ellenőrzésre, majd az issue lezárása.
@@ -569,8 +568,8 @@ AGENTS.md prózában őrzött szabályait két további workflow adja; egyiknek 
 titok, mindkettő `pull_request` (nem `pull_request_target`) és `push` a main-re.
 
 - **`.github/workflows/teszt.yml`** (`Teszt`): `pnpm install --frozen-lockfile`, `pnpm -r
-  test` (szoveg és pipeline vitest, web `node --test`; a 4 golden-hash teszt
-  lemez-cache nélkül kimarad), `tsc` a pipeline-ra (`--noEmit`) és a szoveg-re, külön
+  test` (szoveg és pipeline vitest, web `node --test`; a 4 golden-hash teszt a
+  checkinelt snapshotokból fut), `tsc` a pipeline-ra (`--noEmit`) és a szoveg-re, külön
   jobban a web `next build` (a régi Supabase env ártalmatlan helykitöltő, a build nem
   használja; a `KERESO_DB_URL` build közben nem kell, a kapcsolat lusta). Összesítő check: `teszt`. 2026-11-09 óta a ruleset (23985520) ezt a checket is követeli,
   a `kapuk`-tal együtt.
