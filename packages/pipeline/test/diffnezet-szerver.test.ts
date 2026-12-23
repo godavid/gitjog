@@ -1,0 +1,115 @@
+// Kapu (AGENTS.md Ne tedd #8): a DiffNezet és amit importál, nem "use client" modul.
+// A forrást a TypeScript elemzője olvassa, ezért a kommentek és a tördelés nem
+// vezetik félre. A web forrását csak olvassa, nem importálja.
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { SyntaxKind, type Node, type SourceFile } from "typescript/unstable/ast";
+import { API } from "typescript/unstable/sync";
+import {
+  isCallExpression,
+  isExportDeclaration,
+  isExpressionStatement,
+  isImportDeclaration,
+  isStringLiteral,
+} from "typescript/unstable/ast/is";
+
+const WEB = join(import.meta.dirname, "..", "..", "..", "apps", "web");
+const NEZET = "components/DiffNezet.tsx";
+
+/** A fájl elején álló direktívák között van-e a "use client". */
+function kliensModul(sf: SourceFile): boolean {
+  for (const s of sf.statements) {
+    if (!isExpressionStatement(s) || !isStringLiteral(s.expression)) return false;
+    if (s.expression.text === "use client") return true;
+  }
+  return false;
+}
+
+/** `import`, `export … from` és `import()` modulútvonalai. */
+function importok(sf: SourceFile): string[] {
+  const ki: string[] = [];
+  const bejar = (n: Node): void => {
+    const cel =
+      isImportDeclaration(n) || isExportDeclaration(n)
+        ? n.moduleSpecifier
+        : isCallExpression(n) && n.expression.kind === SyntaxKind.ImportKeyword
+          ? n.arguments[0]
+          : undefined;
+    if (cel && isStringLiteral(cel)) ki.push(cel.text);
+    n.forEachChild(bejar);
+  };
+  bejar(sf);
+  return ki;
+}
+
+/** A DiffNezet és saját (`@/` vagy relatív) importjai közül a kliensmodulok. */
+function kliensModulok(web: string): string[] {
+  const nezet = join(web, NEZET);
+  if (!existsSync(nezet)) throw new Error(`${NEZET} nem található: ha átköltözött, frissítsd ezt a kaput.`);
+  const api = new API({ cwd: web });
+  try {
+    const olvas = (fajl: string): SourceFile => {
+      const sf = api.updateSnapshot({ openFiles: [fajl] }).getDefaultProjectForFile(fajl)?.program.getSourceFile(fajl);
+      if (!sf) throw new Error(`Nem elemezhető: ${fajl}`);
+      return sf;
+    };
+    const fajlok = [nezet];
+    for (const hivatkozas of importok(olvas(nezet))) {
+      if (!hivatkozas.startsWith("@/") && !hivatkozas.startsWith(".")) continue;
+      const ut = hivatkozas.startsWith("@/") ? join(web, hivatkozas.slice(2)) : resolve(dirname(nezet), hivatkozas);
+      const talalt = [ut, `${ut}.ts`, `${ut}.tsx`, join(ut, "index.ts"), join(ut, "index.tsx")].find(
+        (j) => existsSync(j) && statSync(j).isFile(),
+      );
+      if (!talalt) throw new Error(`A DiffNezet importja nem oldható fel: ${hivatkozas}`);
+      if (/\.tsx?$/.test(talalt)) fajlok.push(talalt);
+    }
+    return fajlok.filter((f) => kliensModul(olvas(f))).map((f) => relative(web, f));
+  } finally {
+    api.close();
+  }
+}
+
+/** Ideiglenes web-fa a kapu saját próbáihoz. */
+async function probaFa(fajlok: Record<string, string>): Promise<string[]> {
+  const web = realpathSync(await mkdtemp(join(tmpdir(), "diffnezet-")));
+  try {
+    for (const [ut, tartalom] of Object.entries(fajlok)) {
+      await mkdir(dirname(join(web, ut)), { recursive: true });
+      await writeFile(join(web, ut), tartalom);
+    }
+    return kliensModulok(web);
+  } finally {
+    await rm(web, { recursive: true, force: true });
+  }
+}
+
+const GOMB = { "components/Gomb.tsx": '"use client";\nexport default function Gomb() { return null; }\n' };
+
+describe("DiffNezet szerver-komponens kapu", () => {
+  it("a DiffNezet és az importjai nem kliensmodulok", () => {
+    expect(kliensModulok(WEB)).toEqual([]);
+  });
+
+  it.each([
+    ["blokk-komment a direktíva előtt, egy sorban", { [NEZET]: '/* x */ "use client";\n' }, [NEZET]],
+    [
+      "a from és a modulútvonal külön sorban",
+      { ...GOMB, [NEZET]: 'import Gomb from\n  "./Gomb";\nexport default Gomb;\n' },
+      ["components/Gomb.tsx"],
+    ],
+    ["dinamikus import", { ...GOMB, [NEZET]: 'export const g = () => import("@/components/Gomb");\n' }, ["components/Gomb.tsx"]],
+    ["törölt importot említő komment", { [NEZET]: '// korábban: import x from "./Torolt";\nexport const a = 1;\n' }, []],
+    ["direktíva blokk-kommentben", { [NEZET]: '/*\n"use client"\n*/\nexport const a = 1;\n' }, []],
+  ])("%s", async (_nev, fajlok, vart) => {
+    expect(await probaFa(fajlok)).toEqual(vart);
+  });
+
+  it("a fel nem oldható import hiba", async () => {
+    await expect(probaFa({ [NEZET]: 'import x from "@/lib/nincs-ilyen";\nexport default x;\n' })).rejects.toThrow(
+      "nem oldható fel",
+    );
+  });
+});

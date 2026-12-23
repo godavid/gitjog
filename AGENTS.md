@@ -61,10 +61,10 @@ Ellenőrizve a kóddal: 2026-12-12.
 | 2 | Közvetlen push a main-re `[kapu: ruleset]` | a napi delta a main kódját írási joggal futtatja | PR, squash, zöld `biztonsag`, `teszt`, `kapuk` + CodeQL |
 | 3 | A `napi-delta.yml` egyik példányának módosítása `[kapu: heti cmp, kapuk.yml]` | az élő példány a `godavid/magyar-jog/.github/workflows/`-ban fut; a kettő byte-azonos | mindkettőt egy körben; ha az élőhöz nem nyúlhatsz, a PR-ben írd le, hogy frissíteni kell |
 | 4 | A `02-kereses.sql` vagy `04-api-kereses.sql` önálló újrafuttatása | a `05-kereses-gyors.sql` mindkét függvényt (`kereses`, `kereses_api`) felülírja; az újrafuttatás a régi, lassú változatot állítja vissza (2026-09-16-án ez 500-at okozott) | módosítás a `05`-ben vagy új, magasabb sorszámú fájlban; teljes újraépítésnél kövesd a [keresőindex leírását](docs/uzemeltetes.md#keresés-neon-postgres-fts): a Neonon a `07` adja a szerepeket, a Supabase tartalékon a `03` és a `06` is kell |
-| 5 | Mellékes változás a normalizálás kimenetében | a teljes history diffje „ugrik” egyet a következő delta-commitnál | kerüld; ha szándékos, a golden hasheket lemez-cache-es gépen generáld újra, és írd le a PR-ben |
+| 5 | Mellékes változás a normalizálás kimenetében | a teljes history diffje „ugrik” egyet a következő delta-commitnál | kerüld; ha szándékos, a golden hasheket a teszt hibakimenetéből írd át, és írd le a PR-ben |
 | 6 | Az `index/allapotok.json` lekérését `revalidate`-re állítani; a `CACHE_VERZIO` léptetését kihagyni | a Next adat-cache 2 MB-os limitje miatt némán elavult adat jön (2026-08-10) | `no-store` + `unstable_cache`; ha egy cache-elt eredmény tartalma változik, léptesd az `apps/web/lib/adat.ts` `CACHE_VERZIO`-ját |
 | 7 | HTML (`<mark>`) a keresési kiemelésben, `dangerouslySetInnerHTML` a találatra `[kapu: kapuk.yml kiemelés-őr]` | a `ts_headline` nem escape-el: XSS | STX/ETX (`chr(2)`/`chr(3)`); a `<mark>`-ot a React építi (`apps/web/app/kereses/page.tsx`) |
-| 8 | Kliens oldali diff (`"use client"` a `DiffNezet`-ben) | a Bing és az AI-crawlerek nem futtatnak JS-t: a diff-oldalak kiesnek az indexből | a `DiffNezet` szerver-komponens marad |
+| 8 | Kliens oldali diff (`"use client"` a `DiffNezet`-ben vagy abban, amit importál) `[kapu: teszt, diffnezet-szerver.test.ts]` | a Bing és az AI-crawlerek nem futtatnak JS-t: a diff-oldalak kiesnek az indexből | a `DiffNezet` szerver-komponens marad |
 | 9 | Az adat-repo `AGENTS.md`-jének kézi szerkesztése `[kapu: a következő, új időállapotot felvevő delta-futás visszaírja]` | a módosítás elvész | a `packages/pipeline/src/sablonok.ts` `AGENTS_MD` sablonját módosítsd (angolul) |
 | 10 | A régi márkanév szava új doksiban, commitban, UI-ban `[kapu: kapuk.yml márka-őr, PR-címre is]` | védjegyfelszólítás (2026-09-16), lásd [PRODUCT.md](PRODUCT.md) Brand Commitments | GitJog; a régi azonosítók maradnak (Szótár) |
 
@@ -80,8 +80,8 @@ együttes megadására hibát ad.
 - Telepítés: `pnpm install --frozen-lockfile`
 - Teszt csomagonként: `pnpm --filter @gitjog/szoveg test`, `pnpm --filter @gitjog/pipeline test`
   (vitest), `pnpm --filter @gitjog/web test` (`node --test`); mind: `pnpm test`. A 4
-  golden-hash teszt csak lemez-cache mellett fut (`data/cache` vagy `NYILT_CACHE_DIR`),
-  nélküle kimarad.
+  golden-hash teszt a `packages/pipeline/test/fixtures/golden/` gzip-elt snapshotjaiból
+  fut, lemez-cache és hálózat nélkül; hiányzó snapshot piros tesztet ad.
 - Típusellenőrzés: `pnpm --filter @gitjog/szoveg exec tsc` és
   `pnpm --filter @gitjog/pipeline exec tsc --noEmit` (mindkettő tiszta; a `Teszt`
   workflow is futtatja). A web típusait a `next build` ellenőrzi: a `Teszt` workflow a
@@ -100,7 +100,7 @@ együttes megadására hibát ad.
 
 | Invariáns | Hol él | Mi őrzi |
 |---|---|---|
-| Determinizmus: azonos njt-bemenet → byte-azonos Markdown | `packages/pipeline/src/parse.ts`, `normalize.ts` | `packages/pipeline/test/normalize.test.ts` (a mini fixture mindig; a golden hashek csak lemez-cache mellett) |
+| Determinizmus: azonos njt-bemenet → byte-azonos Markdown | `packages/pipeline/src/parse.ts`, `normalize.ts` | `packages/pipeline/test/normalize.test.ts` (mini fixture + 4 golden hash a `test/fixtures/golden/` snapshotokon; a `Teszt` workflow futtatja) |
 | Horgony: a `szakaszokraBont()` horgonya bit szerint egyezik az `mdRender()`-ével (`-2`, `-3` utótagokkal) | `packages/szoveg/src/szakaszok.ts`, `apps/web/lib/md.ts` | `packages/szoveg/test/szakaszok.test.ts` |
 | XSS: minden szövegcsomópont `esc()`-en megy át; a horgony-id `[a-z0-9-]`; csak a rögzített tag-készlet kerül ki | `apps/web/lib/md.ts` | `packages/szoveg/test/md-xss.test.ts` |
 | Hivatkozás-link: a szövegbeli hivatkozás href-je csak `#<horgony>` vagy `/jogszabaly/<slug>`, `[a-z0-9-]` értékkel; a feloldó érvénytelen eredményéből nincs link, és feloldatlan megjelölés vagy rövidítés soha nem mutat a saját szövegre | `apps/web/lib/md.ts` (`mdRender(md, { feloldo })`), `apps/web/lib/hivatkozas-feloldas.ts`, `apps/web/app/jogszabaly/[slug]/page.tsx` | `packages/szoveg/test/md-xss.test.ts`, `apps/web/lib/hivatkozas-feloldas.test.ts` |
@@ -109,7 +109,7 @@ együttes megadására hibát ad.
 | Rossz adat nem kerül az adat-repóba: szerkezeti hibánál a delta semmit nem commitol, terjedelem-anomáliánál a jogszabály anomáliás és aznapi későbbi állapotait kihagyja, a korábbiak bekerülnek az indexbe | `packages/pipeline/src/delta.ts`, `health.ts` | `packages/pipeline/test/health.test.ts` (terjedelem-őr, szétcsúszás-őr, parser-őrfeltételek, `bekerultAllapot()`, `helyreallitasKell()`, `elozmenySzoveg()`: a terjedelem-őr a dátum szerint közvetlenül megelőző állapothoz mér; a delta commit-elhagyó ága maga teszteletlen) |
 | Az index-szinkron hibája nem buktatja a deltát | `delta.ts` `keresoIndexSzinkron()` | csak a kód |
 | A lábjegyzet-lépés (módosítók) hibája nem buktatja a deltát: előzmény nélkül, üres eredménynél és bármilyen hibánál az időállapot `modositok` nélkül kerül be; az előzmény letöltése egy próba, legfeljebb 15 s, futásonként összesen 5 perc | `delta.ts` `modositokSzamitasa()`, `crawl.ts` `njtFetch()` (`jel` paraméter) | csak a kód (a tiszta részek: `packages/pipeline/test/labjegyzet.test.ts`) |
-| A diff szerver oldalon renderel | `apps/web/components/DiffNezet.tsx` | csak a kódkomment |
+| A diff szerver oldalon renderel | `apps/web/components/DiffNezet.tsx` | `packages/pipeline/test/diffnezet-szerver.test.ts` (a `DiffNezet`-ben és a közvetlen importjaiban nincs `"use client"`; a `teszt` check futtatja) |
 | A `napi-delta.yml` két példánya byte-azonos | `packages/pipeline/adatrepo/napi-delta.yml` ↔ `godavid/magyar-jog` | `kapuk.yml` `napi-delta-masolat` job (heti `cmp` az élő példánnyal; PR-en nem fut) |
 | A SHA-térkép csak állapot-commitot tartalmaz: az `allapotok.json` útvonala kizárva, a dátum nélküli üzenetű commit (Index frissítés, Enumerálás-térkép) kimarad | `packages/pipeline/src/commit.ts` `allapotShaTerkep()`, `shaTerkepParse()` | `packages/pipeline/test/commit.test.ts` |
 | Az index SHA-i pusholt commitok: az állapot-commitok pusha az index előtt megy, és egy rebase után minden naplózott SHA a HEAD őse | `delta.ts` (a `pushRebase()` hívása az állapot-commitok és az index-commit után) | csak a kód (a rebase-ág teszteletlen) |

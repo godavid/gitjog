@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { CACHE_DIR, borderekKiolvasasa, getTeljesSnapshot } from "../src/crawl.js";
+import { borderekKiolvasasa } from "../src/crawl.js";
 import { parsolSnapshot, szovegTisztitas } from "../src/parse.js";
 import { markdownGeneralas } from "../src/normalize.js";
 
@@ -56,9 +56,10 @@ describe("mini fixture (hálózat és cache nélkül)", () => {
   });
 });
 
-// Golden hashek valós njt-snapshotokra. Csak akkor futnak, ha a lemez-cache
-// megvan (a backfill géppén) — CI-ben átugorja őket. Ha a parser/normalizáló
-// szándékosan változik, a hasheket újra kell generálni (parse-proba + shasum).
+// Golden hashek valós njt-snapshotokra: a nyilvános törvényszöveg gzip-elt
+// másolata a fixtures/golden/ alatt van, ezért hálózat és lemez-cache nélkül,
+// CI-ben is futnak; hiányzó snapshot = piros teszt. Ha a parser/normalizáló
+// szándékosan változik, a hasheket a hibakimenet kapott értékére kell átírni.
 const GOLDEN: { nev: string; documentId: string; verzio: number; sha256: string }[] = [
   { nev: "Ptk. v44", documentId: "2013-5-00-00", verzio: 44, sha256: "02474bb035a17d59aeb7b4fb04beb71f33e84b86038b9a7cf608122e430bbbe7" },
   { nev: "Btk. v82", documentId: "2012-100-00-00", verzio: 82, sha256: "e41978c3c9bde87dab52e1a1b412c54063f0d8303d26004794218c9768121ba0" },
@@ -66,14 +67,21 @@ const GOLDEN: { nev: string; documentId: string; verzio: number; sha256: string 
   { nev: "Alaptörvény v26", documentId: "2011-4301-02-00", verzio: 26, sha256: "746c6f53936daa9a03c0861c5e91d2c2b6f48e014678afb02709c3036b1352fe" },
 ];
 
-describe.skipIf(!existsSync(CACHE_DIR))("golden hashek (cache-elt valós snapshotok)", () => {
+async function goldenHtml(documentId: string, fajl: string): Promise<string> {
+  return gunzipSync(await readFile(join(FIXTURES, "golden", documentId, `${fajl}.gz`))).toString("utf8");
+}
+
+describe("golden hashek (valós snapshotok)", () => {
   for (const g of GOLDEN) {
-    it.skipIf(!existsSync(join(CACHE_DIR, g.documentId, `${g.verzio}.html`)))(g.nev, async () => {
-      const s = await getTeljesSnapshot(g.documentId, g.verzio);
+    it(g.nev, async () => {
+      const s = {
+        alapHtml: await goldenHtml(g.documentId, `${g.verzio}.html`),
+        blokkHtml: await goldenHtml(g.documentId, `${g.verzio}.blocks.html`),
+      };
       const p = parsolSnapshot(s, g.documentId);
       expect(p.ismeretlenOsztalyok).toEqual([]);
       const md = markdownGeneralas(p);
       expect(createHash("sha256").update(md).digest("hex")).toBe(g.sha256);
-    });
+    }, 60_000); // a Ptk. 2,8 MB HTML-jének feldolgozása lassú runneren túllépheti az 5 s-os alapkorlátot
   }
 });
