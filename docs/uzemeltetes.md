@@ -556,7 +556,9 @@ mindig: `[extend]` / `useDefault = true`, alatta `[[allowlists]]` a konkrét com
 (`commits = [...]`) vagy útvonal (`paths = [...]`), soha nem egész szabály; zizmor → sor
 végi `# zizmor: ignore[<audit>]` indoklással; `pnpm audit` → előbb
 `overrides` a `pnpm-workspace.yaml`-ban a javított verzióra, csak ha nincs
-javítás, akkor `auditConfig.ignoreGhsas` a GHSA-azonosítóval és indokkal.
+javítás, akkor `audit.ignore` a `pnpm-workspace.yaml`-ban (pnpm 12; a régi
+`auditConfig.ignoreGhsas` elavult) a GHSA-azonosítóval, indokkal és
+újraellenőrzési dátummal. Gate-változás: a tulajdonos döntése kell hozzá.
 
 A `napi-delta.yml` actionjei SHA-ra pinneltek; **módosításkor az adat-repo élő
 példányát is frissíteni kell** (lásd a pipeline-szakaszt).
