@@ -588,7 +588,9 @@ titok, mindkettő `pull_request` (nem `pull_request_target`) és `push` a main-r
   csak a squash-commit címét adó PR-címet), `kiemeles` (az SQL-ekben nincs HTML a
   `ts_headline` kiemelésében; `dangerouslySetInnerHTML` csak a felsorolt fájlokban, a
   keresésben soha), hetente és kézi indításra `napi-delta-masolat` (`cmp` az élő
-  példánnyal). Összesítő check: `kapuk`. Új őrszabály ide kerül, nem prózába.
+  példánnyal). Összesítő check: `kapuk`. Új őrszabály ide kerül, nem prózába. Az `any`
+  tilalmát a `teszt` check őrzi (`packages/pipeline/test/nincs-any.test.ts`), mert
+  a TypeScript elemzője kell hozzá.
 - **pnpm 12** minden pnpm-et használó workflow-ban (`teszt.yml`, `biztonsag.yml`,
   `release-production.yml`, a `napi-delta.yml` mindkét példánya; a `kapuk.yml` nem telepít
   pnpm-et): a `pnpm/action-setup` lépés `version: 12`-t kap; a gyökér `package.json`-ban szándékosan nincs
