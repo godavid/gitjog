@@ -36,7 +36,6 @@ jobs:
           cache: pnpm
       - name: Telepítés
         run: pnpm install --frozen-lockfile
-      # A 4 golden-hash teszt lemez-cache nélkül kimarad (lásd AGENTS.md Parancsok).
       - name: Tesztek (minden csomag)
         run: pnpm -r test
       - name: Típusellenőrzés (pipeline)
