@@ -18,3 +18,10 @@ overrides:
   "vite@>=7.0.0 <7.3.8": "^7.3.8"
   # GHSA-wp8c-jm64-5g84 (high): a cheerio tranzitív parse5-je (DoS hibás surrogate-párosítással); javított a 8.1.1, a 7.x ágon nincs javítás
   "parse5@<8.1.1": "^8.1.1"
+# Ideiglenes audit-kivétel a tulajdonos döntésével (gitjog#120, 2026-12-23), újraellenőrzés: 2027-01-31.
+# A domutils két magas advisoryjának javítása csak a 4.1.0-ban van, a legfrissebb cheerio (1.2.0) pedig
+# domutils ^3-at kér. Csak ez a két GHSA kivétel; amint a cheerio-fa domutils >= 4.1.0-t ad, töröld.
+audit:
+  ignore:
+    - GHSA-42h4-gpjh-8xhf # domutils removeSubsets()
+    - GHSA-67qx-9g9r-35qr # domutils getFeed()
