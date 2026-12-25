@@ -574,8 +574,10 @@ titok, mindkettő `pull_request` (nem `pull_request_target`) és `push` a main-r
   checkinelt snapshotokból fut), `tsc` a pipeline-ra (`--noEmit`) és a szoveg-re, külön
   jobban a web `next build` (a régi Supabase env ártalmatlan helykitöltő, a build nem
   használja; a `KERESO_DB_URL` build közben nem kell, a kapcsolat lusta). A pipeline
-  tesztjei közt fut a `diffnezet-szerver.test.ts` kapu: a `DiffNezet` és a közvetlen
-  importjai nem `"use client"` modulok. Összesítő check: `teszt`. 2026-11-09 óta a
+  tesztjei közt fut a `diffnezet-szerver.test.ts` kapu: a `DiffNezet` nem `"use client"`
+  modul, és az importjai közül a kapu csak a `@/` vagy relatív,
+  saját közvetlen importokat nézi (ezek sem lehetnek kliensmodulok), a csomag-importokat
+  nem. Összesítő check: `teszt`. 2026-11-09 óta a
   ruleset (23985520) ezt a checket is követeli,
   a `kapuk`-tal együtt.
 - **`.github/workflows/kapuk.yml`** (`Kapuk`): `import-hatar` (a web és a szoveg nem
