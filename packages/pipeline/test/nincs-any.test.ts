@@ -45,7 +45,8 @@ async function proba(forras: string): Promise<string[]> {
   }
 }
 
-describe("nincs any kapu", () => {
+// Minden eset TypeScript-folyamatot indít: ez lassabb a vitest alapértelmezett korlátjánál.
+describe("nincs any kapu", { timeout: 60_000 }, () => {
   it("a követett TypeScript-fájlokban nincs any típus", () => {
     const fajlok = execFileSync("git", ["ls-files", "-z", "--", "*.ts", "*.tsx", "*.mts", "*.cts"], {
       cwd: GYOKER,
@@ -55,7 +56,7 @@ describe("nincs any kapu", () => {
       .filter(Boolean);
     expect(fajlok.length).toBeGreaterThan(100); // üres lista ne adjon zöldet
     expect(anyHelyek(GYOKER, fajlok), "Nincs any típus: használj unknown-t vagy interface-t.").toEqual([]);
-  }, 60_000);
+  });
 
   it.each([
     ["zárójeles", "let a: (any)[];"],

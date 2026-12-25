@@ -88,7 +88,8 @@ async function probaFa(fajlok: Record<string, string>): Promise<string[]> {
 
 const GOMB = { "components/Gomb.tsx": '"use client";\nexport default function Gomb() { return null; }\n' };
 
-describe("DiffNezet szerver-komponens kapu", () => {
+// Minden eset TypeScript-projektet tölt be: ez lassabb a vitest alapértelmezett korlátjánál.
+describe("DiffNezet szerver-komponens kapu", { timeout: 60_000 }, () => {
   it("a DiffNezet és az importjai nem kliensmodulok", () => {
     expect(kliensModulok(WEB)).toEqual([]);
   });
