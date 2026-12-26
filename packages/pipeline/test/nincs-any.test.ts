@@ -45,7 +45,7 @@ async function proba(forras: string): Promise<string[]> {
   }
 }
 
-// Minden eset TypeScript-folyamatot indít: ez lassabb a vitest alapértelmezett korlátjánál.
+// A 60 s-os korlát tartalék a terhelt gépre és a CI-ra: minden eset TypeScript-folyamatot indít.
 describe("nincs any kapu", { timeout: 60_000 }, () => {
   it("a követett TypeScript-fájlokban nincs any típus", () => {
     const fajlok = execFileSync("git", ["ls-files", "-z", "--", "*.ts", "*.tsx", "*.mts", "*.cts"], {
