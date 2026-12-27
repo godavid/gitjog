@@ -101,10 +101,10 @@ export function evOf(j: JogszabalyTetel): number {
   return Number(j.documentId.slice(0, 4));
 }
 
-export async function getJogszabalyok(): Promise<JogszabalyTetel[]> {
+export async function getJogszabalyok(mod: Mod = "napi"): Promise<JogszabalyTetel[]> {
   const [nyersLista, nyersRetegTerkep] = await Promise.all([
-    rawFetch("main/index/jogszabalyok.json"),
-    rawFetch("main/index/enumeralas.json"),
+    rawFetch("main/index/jogszabalyok.json", mod),
+    rawFetch("main/index/enumeralas.json", mod),
   ]);
   if (!nyersLista) throw new Error("Hiányzó index/jogszabalyok.json az adat-repóban");
 
@@ -251,10 +251,10 @@ export async function getAllapotokSlug(slug: string, mod: Mod = "napi"): Promise
  * egyes jogszabályoknál 2 MB fölé nőhet (a legnagyobb ismert 2,3 MB), és a Next
  * adat-cache a fölötti választ nem tárolja el — a korábbi, még beférő bejegyzés
  * viszont stale-ként visszajönne, és a jogszabály hetekig a régi szöveget
- * mutatná. A jogszabály-oldal `force-static` (ISR), a `szoveg.md` route `force-static`,
- * a § oldal kis `unstable_cache`-eredményt tart; a REST és az MCP `kereses` hívása
- * viszont kérésenként letölti (REST-en a CDN `s-maxage` fedi). Dátum vagy `sha` mellé
- * ne ezt add: a HEAD frissebb lehet a cache-elt állapotlistánál (`getSzovegAt`).
+ * mutatná. A §-jegyzék oldal kis `unstable_cache`-eredményt tart; a REST és az MCP
+ * `kereses` hívása viszont kérésenként letölti (REST-en a CDN `s-maxage` fedi). Dátum
+ * vagy `sha` mellé ne ezt add: a HEAD frissebb lehet a cache-elt állapotlistánál
+ * (`getSzovegAllapotokkal`, `getSzovegAt`).
  */
 export async function getSzoveg(slug: string): Promise<string | null> {
   return rawFetch(`main/jogszabalyok/${slug}/szoveg.md`, "friss");
@@ -263,6 +263,20 @@ export async function getSzoveg(slug: string): Promise<string | null> {
 /** egy múltbeli időállapot szövege az azt rögzítő commit SHA-jánál (immutábilis) */
 export async function getSzovegAt(sha: string, slug: string): Promise<string | null> {
   return rawFetch(`${sha}/jogszabalyok/${slug}/szoveg.md`, "orokre");
+}
+
+/**
+ * Az állapotlista és a lista utolsó állapotának szövege, annak commitjáról. Aki a
+ * legutolsó szöveg mellé időállapot-adatot (dátum, darabszám) ír, ezt hívja (#138):
+ * a lista cache-ből jön, a HEAD frissebb lehet nála. A szöveg így késhet a push után,
+ * de mindig a kiírt dátumé. Üres listánál `null`.
+ */
+export async function getSzovegAllapotokkal(
+  slug: string,
+): Promise<{ allapotok: Allapot[]; szoveg: string | null }> {
+  const allapotok = await getAllapotokSlug(slug);
+  const utolso = allapotok.at(-1);
+  return { allapotok, szoveg: utolso ? await getSzovegAt(utolso.sha, slug) : null };
 }
 
 export function nyersUrl(sha: string, slug: string): string {

@@ -2,7 +2,7 @@
 // A REST-route-ok és az MCP-toolok ugyanezeket a függvényeket hívják, ezért a
 // korlátok és a válaszalak itt dőlnek el, nem a burkolatokban.
 
-import { getJogszabalyok, nyersUrl, type JogszabalyTetel } from "@/lib/adat";
+import { getJogszabalyok, nyersUrl, type JogszabalyTetel, type Mod } from "@/lib/adat";
 import { OLDAL_URL } from "@/lib/sitemap";
 
 // Nincs paraméter-property: a `node --test` csak a törölhető TS-szintaxist futtatja.
@@ -64,8 +64,8 @@ export function csonkol(szoveg: string, max: number): { szoveg: string; csonkolt
   return { szoveg: `${szoveg.slice(0, vagas > max / 2 ? vagas : max)} […]`, csonkolt: true };
 }
 
-export async function jogszabalyTerkep(): Promise<Map<string, JogszabalyTetel>> {
-  const lista = await getJogszabalyok();
+export async function jogszabalyTerkep(mod?: Mod): Promise<Map<string, JogszabalyTetel>> {
+  const lista = await getJogszabalyok(mod);
   return new Map(lista.map((t) => [t.slug, t]));
 }
 
