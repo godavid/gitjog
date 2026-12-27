@@ -2,17 +2,16 @@
 // hivatkozás a GitHub raw felületére vitt el a domainről; így az ügynökök és a
 // crawlerek itt is megkapják a forrást, feldolgozható alakban.
 
-import { getAllapotokSlug, getJogszabalyok, getSzoveg } from "@/lib/adat";
+import { getJogszabalyok, getSzovegAllapotokkal } from "@/lib/adat";
 
 export const dynamic = "force-static";
 export const revalidate = 21600;
 
 export async function GET(_keres: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const [jogszabalyok, szoveg, sajat] = await Promise.all([
+  const [jogszabalyok, { allapotok: sajat, szoveg }] = await Promise.all([
     getJogszabalyok(),
-    getSzoveg(slug),
-    getAllapotokSlug(slug),
+    getSzovegAllapotokkal(slug),
   ]);
   const tetel = jogszabalyok.find((j) => j.slug === slug);
   if (!tetel || szoveg === null) {

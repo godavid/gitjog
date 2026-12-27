@@ -83,7 +83,16 @@ interface Nyers {
   slug: string;
   datum: string;
   felveve: string | null;
+  /** a naplósor commitja; a hatálybalépés-ágon nincs */
+  sha?: string;
 }
+
+/**
+ * Ennél fiatalabb naplósor, amelynek a tételét nem lehet összeállítani, még
+ * terjedőben lehet (a raw GitHub CDN-je percekig a régit adja): 503, a cursor
+ * marad. Régebbinél az állapot már nincs az adatban, a sor kimarad.
+ */
+const TERJEDES_MS = 24 * 60 * 60_000;
 
 function szurok(p: ValtozasokParam, terkep: Map<string, JogszabalyTetel>): (n: Nyers) => boolean {
   const slugok = p.slugs && p.slugs.length > 0 ? new Set(p.slugs) : null;
@@ -113,9 +122,16 @@ function szurok(p: ValtozasokParam, terkep: Map<string, JogszabalyTetel>): (n: N
  * A cursor hónapjától (legkorábban a napló kezdetétől) máig minden naplósor; a
  * cursor utáni szűrést a `lapoz` végzi. A még nem létező havi fájl (`null`)
  * üres hónap, nem a napló hiánya.
+ *
+ * A legutolsó kivételével minden hónap frissen jön: egy elavult cache-bejegyzés
+ * végéről hiányzó sorokon a cursor a következő hónap soraival átugrana. A
+ * legutolsó hónapnál az elavulás csak késés.
  */
 async function naploAg(kurzor: Kurzor): Promise<FelvetelSor[]> {
-  const fajlok = await Promise.all(honapok(kurzor.felveve).map((h) => getFelvetelNaplo(h)));
+  const lista = honapok(kurzor.felveve);
+  const fajlok = await Promise.all(
+    lista.map((h, i) => getFelvetelNaplo(h, i < lista.length - 1 ? "friss" : "napi")),
+  );
   return fajlok.flatMap((f) => f ?? []).filter((s) => s.felveve >= kurzor.felveve);
 }
 
@@ -131,32 +147,50 @@ async function hatalybalepesAg(p: ValtozasokParam): Promise<Nyers[]> {
   return sorok;
 }
 
-async function tetelKifejt(n: Nyers, t: JogszabalyTetel): Promise<ValtozasTetel> {
-  const allapotok = await getAllapotokSlug(n.slug);
-  const i = allapotok.findIndex((a) => a.datum === n.datum);
-  const akt = i >= 0 ? allapotok[i]! : null;
+/**
+ * A sor időállapota a jogszabály listájában. A lista a naplótól külön cache-elt:
+ * ha a sor (naplósornál a commitja is) nincs benne, frissen kérjük le újra.
+ */
+async function allapotKeres(n: Nyers) {
+  let allapotok = await getAllapotokSlug(n.slug);
+  let i = allapotok.findIndex((a) => a.datum === n.datum && (n.sha === undefined || a.sha === n.sha));
+  if (i < 0) {
+    allapotok = await getAllapotokSlug(n.slug, "friss");
+    // a sha nem feltétel: a HEAD-helyreállítás utólag átírhatja a listában
+    i = allapotok.findIndex((a) => a.datum === n.datum);
+  }
+  return { allapotok, i };
+}
+
+/** `null`: az állapot vagy a szövege nem olvasható, a tétel hiányos lenne (#136) */
+async function tetelKifejt(n: Nyers, t: JogszabalyTetel): Promise<ValtozasTetel | null> {
+  const { allapotok, i } = await allapotKeres(n);
+  if (i < 0) return null;
+  const akt = allapotok[i]!;
   const elozo = i > 0 ? allapotok[i - 1]! : null;
 
   let erintett: ErintettSzakasz[] = [];
   let tovabbi = 0;
-  if (akt && elozo) {
-    const [regi, uj] = await Promise.all([getSzovegAt(elozo.sha, n.slug), getSzovegAt(akt.sha, n.slug)]);
-    if (regi !== null && uj !== null) {
-      const mind = szakaszDiff(regi, uj);
-      tovabbi = Math.max(0, mind.length - KORLAT.valtozasSzakasz);
-      erintett = mind.slice(0, KORLAT.valtozasSzakasz).map((v) => {
-        const r = v.regi === null ? null : csonkol(v.regi, KORLAT.valtozasSzoveg);
-        const u = v.uj === null ? null : csonkol(v.uj, KORLAT.valtozasSzoveg);
-        return {
-          horgony: v.horgony,
-          cim: v.cim,
-          tipus: v.tipus,
-          regi: r?.szoveg ?? null,
-          uj: u?.szoveg ?? null,
-          csonkolt: Boolean(r?.csonkolt || u?.csonkolt),
-        };
-      });
-    }
+  if (elozo) {
+    const [regi, uj] = await Promise.all([
+      getSzovegAt(elozo.sha, n.slug),
+      getSzovegAt(n.sha ?? akt.sha, n.slug),
+    ]);
+    if (regi === null || uj === null) return null;
+    const mind = szakaszDiff(regi, uj);
+    tovabbi = Math.max(0, mind.length - KORLAT.valtozasSzakasz);
+    erintett = mind.slice(0, KORLAT.valtozasSzakasz).map((v) => {
+      const r = v.regi === null ? null : csonkol(v.regi, KORLAT.valtozasSzoveg);
+      const u = v.uj === null ? null : csonkol(v.uj, KORLAT.valtozasSzoveg);
+      return {
+        horgony: v.horgony,
+        cim: v.cim,
+        tipus: v.tipus,
+        regi: r?.szoveg ?? null,
+        uj: u?.szoveg ?? null,
+        csonkolt: Boolean(r?.csonkolt || u?.csonkolt),
+      };
+    });
   }
   return {
     slug: n.slug,
@@ -165,7 +199,7 @@ async function tetelKifejt(n: Nyers, t: JogszabalyTetel): Promise<ValtozasTetel>
     cim: t.cim,
     datum: n.datum,
     elozo_datum: elozo?.datum ?? null,
-    modositok: akt?.modositok?.length ? akt.modositok : null,
+    modositok: akt.modositok?.length ? akt.modositok : null,
     felveve: n.felveve,
     erintett_szakaszok: erintett,
     tovabbi_szakaszok: tovabbi,
@@ -194,8 +228,7 @@ export async function valtozasokApi(p: ValtozasokParam): Promise<ValtozasokValas
     );
   }
   const darab = darabszam(p.limit, KORLAT.valtozasokAlap, KORLAT.valtozasokMax);
-  const terkep = await jogszabalyTerkep();
-  const szur = szurok(p, terkep);
+  let terkep = await jogszabalyTerkep();
 
   if (kurzor) {
     // Cursorral MINDIG a napló-ág (#37): a hiányzó havi fájl (pl. a hó első
@@ -204,17 +237,25 @@ export async function valtozasokApi(p: ValtozasokParam): Promise<ValtozasokValas
     // keyset-lapozás (#26): a szűrt sorok közül a cursor utáni legrégebbi
     // `darab` sor, a cursor a lap utolsó sora. Üres lapon a cursor nem változik.
     const sorok = await naploAg(kurzor);
-    const { lap, kovetkezo } = lapoz(sorok.filter(szur), kurzor, darab);
-    const tetelek = await korlatozottParhuzam(lap, 4, (n) => tetelKifejt(n, terkep.get(n.slug)!));
+    // A napló frissebb lehet a cache-elt jogszabálylistánál: egy új törvény sorát
+    // a szűrő eldobná, a cursor pedig túllépne rajta.
+    if (sorok.some((s) => !terkep.has(s.slug))) terkep = await jogszabalyTerkep("friss");
+    const { lap, kovetkezo } = lapoz(sorok.filter(szurok(p, terkep)), kurzor, darab);
+    const kifejtett = await korlatozottParhuzam(lap, 4, (n) => tetelKifejt(n, terkep.get(n.slug)!));
+    if (lap.some((n, i) => !kifejtett[i] && Date.now() - Date.parse(n.felveve) < TERJEDES_MS)) {
+      throw new ApiHiba(503, "A friss változás adatai még terjednek; próbáld újra ugyanazzal a cursorral");
+    }
+    const tetelek = kifejtett.filter((x) => x !== null);
     return { mod: "naplo", tetelek, kovetkezo_felveve_utan: kovetkezo, megjegyzes: MEGJEGYZES };
   }
 
   // Cursor nélkül: hatálybalépés szerint, legújabb elöl.
   const nyers = await hatalybalepesAg(p);
   const kivalasztott = nyers
-    .filter(szur)
+    .filter(szurok(p, terkep))
     .sort((a, b) => b.datum.localeCompare(a.datum))
     .slice(0, darab);
-  const tetelek = await korlatozottParhuzam(kivalasztott, 4, (n) => tetelKifejt(n, terkep.get(n.slug)!));
+  const kifejtett = await korlatozottParhuzam(kivalasztott, 4, (n) => tetelKifejt(n, terkep.get(n.slug)!));
+  const tetelek = kifejtett.filter((x) => x !== null);
   return { mod: "hatalybalepes", tetelek, kovetkezo_felveve_utan: null, megjegyzes: MEGJEGYZES };
 }

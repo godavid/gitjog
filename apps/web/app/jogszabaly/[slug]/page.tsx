@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { szakaszokraBont } from "@gitjog/szoveg";
-import { evOf, getAllapotokSlug, getJogszabalyok, getSzoveg } from "@/lib/adat";
+import { evOf, getAllapotokSlug, getJogszabalyok, getSzovegAllapotokkal } from "@/lib/adat";
 import { datumSzoveg } from "@/lib/datum";
 import { hivatkozasFeloldo } from "@/lib/hivatkozas-feloldas";
 import { jsonLdSzoveg } from "@/lib/jsonld";
 import { mdRender } from "@/lib/md";
 
 export const revalidate = 21600;
-// A hatályos szöveg `no-store` fetch (lásd getSzoveg): enélkül a lap kérésenkénti renderelésre váltana.
+// ISR a `no-store` újrapróbálás mellett is (lásd rawFetch): a lap ne váltson kérésenkénti renderelésre.
 export const dynamic = "force-static";
 
 export async function generateStaticParams() {
@@ -49,10 +49,9 @@ export default async function JogszabalyOldal({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const [jogszabalyok, sajat, szoveg] = await Promise.all([
+  const [jogszabalyok, { allapotok: sajat, szoveg }] = await Promise.all([
     getJogszabalyok(),
-    getAllapotokSlug(slug),
-    getSzoveg(slug),
+    getSzovegAllapotokkal(slug),
   ]);
   const tetel = jogszabalyok.find((j) => j.slug === slug);
   if (!tetel || !szoveg) notFound();
