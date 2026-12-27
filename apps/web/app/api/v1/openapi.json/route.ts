@@ -73,7 +73,7 @@ export function GET() {
           operationId: "valtozasok",
           summary: "Mi változott? — cursorral vagy dátum/slug szűrővel, az érintett §-ok szövegével",
           description:
-            "Legalább egy szűrő kötelező: felveve_utan, since vagy slugs. Figyeléshez a `felveve_utan` cursort használd: első hívásnál ISO-8601 időbélyeg, utána a válasz `kovetkezo_felveve_utan` értéke változtatás nélkül (átlátszatlan szöveg). A napló-ágon a tételek legrégebbi elöl jönnek, rés és duplikátum nélkül; üres lapon a cursor nem változik. A napló 2026-09-től létezik; ennél régebbi cursor csak 2026-09-től kap tételeket.",
+            "Legalább egy szűrő kötelező: felveve_utan, since vagy slugs. Figyeléshez a `felveve_utan` cursort használd: első hívásnál ISO-8601 időbélyeg, utána a válasz `kovetkezo_felveve_utan` értéke változtatás nélkül (átlátszatlan szöveg). A napló-ágon a tételek legrégebbi elöl jönnek, rés és duplikátum nélkül; üres lapon a cursor nem változik. A napló 2026-09-től létezik; ennél régebbi cursor csak 2026-09-től kap tételeket. 503: a friss változás adatai még terjednek, próbáld újra ugyanazzal a cursorral.",
           parameters: [
             q("felveve_utan", L.felveve_utan, { type: "string" }),
             q("since", L.since, datum),
@@ -82,7 +82,7 @@ export function GET() {
             q("q", L.qSzuro, { type: "string", example: "termőföld|földek forgalm|Földalap" }),
             q("limit", L.valtozasokLimit, { type: "integer", default: KORLAT.valtozasokAlap, maximum: KORLAT.valtozasokMax }),
           ],
-          responses: valasz("Változás-tételek", "ValtozasokValasz"),
+          responses: { ...valasz("Változás-tételek", "ValtozasokValasz"), "503": hiba },
         },
       },
       "/diff": {

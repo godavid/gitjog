@@ -118,3 +118,21 @@ test("az előző hónap elavult naplója nem ugrasztja át a sorait", async (t) 
   const valasz = await valtozasokApi({ felveve_utan: "2026-11-29T00:00:00Z" });
   assert.deepEqual(valasz.tetelek.map((x) => x.slug), ["pelda", "masik"]);
 });
+
+test("ha a friss jogszabálylista sem ismeri még az új törvényt, a cursor nem ugorja át", async (t) => {
+  adatRepo(t, {
+    ...alap(),
+    "main/index/felvetel/2026-12.jsonl": sor(FRISS_SOR) + sor(FRISS_SOR, "zebra"),
+    "main/index/jogszabalyok.json": JSON.stringify([tetel("zebra")]),
+    "main/jogszabalyok/zebra/allapotok.json": JSON.stringify([REGI, UJ]),
+    "aaa/jogszabalyok/zebra/szoveg.md": szoveg(100),
+    "bbb/jogszabalyok/zebra/szoveg.md": szoveg(999),
+  });
+  await assert.rejects(valtozasokApi({ felveve_utan: CURSOR }), { status: 503 });
+});
+
+test("egy napnál régebbi, ismeretlen jogszabályú sor kimarad", async (t) => {
+  adatRepo(t, { ...alap("2026-12-25T03:30:00Z"), "main/index/jogszabalyok.json": "[]" });
+  const valasz = await valtozasokApi({ felveve_utan: "2026-12-24T00:00:00Z" });
+  assert.deepEqual(valasz.tetelek, []);
+});

@@ -94,7 +94,12 @@ interface Nyers {
  */
 const TERJEDES_MS = 24 * 60 * 60_000;
 
-function szurok(p: ValtozasokParam, terkep: Map<string, JogszabalyTetel>): (n: Nyers) => boolean {
+/** `ismeretlen`: megmaradjon-e a sor, amelynek a jogszabálya nincs a listában (a `q` rá nem dönthető el) */
+function szurok(
+  p: ValtozasokParam,
+  terkep: Map<string, JogszabalyTetel>,
+  ismeretlen: (n: Nyers) => boolean = () => false,
+): (n: Nyers) => boolean {
   const slugok = p.slugs && p.slugs.length > 0 ? new Set(p.slugs) : null;
   // Szóeleji illesztés, „|”-vel elválasztott alternatívákkal: a „föld" a
   // „földek"-re és a „Földalap"-ra illik, a „külföldre"-re nem; az összetett
@@ -108,13 +113,13 @@ function szurok(p: ValtozasokParam, terkep: Map<string, JogszabalyTetel>): (n: N
     if (slugok && !slugok.has(n.slug)) return false;
     if (p.since && n.datum < p.since) return false;
     if (p.until && n.datum > p.until) return false;
+    const t = terkep.get(n.slug);
+    if (!t) return ismeretlen(n);
     if (tagok.length > 0) {
-      const t = terkep.get(n.slug);
-      if (!t) return false;
       const mezok = [t.cim, t.rovidites ?? "", t.megjeloles].map(normalizal);
       if (!mezok.some(illik)) return false;
     }
-    return terkep.has(n.slug);
+    return true;
   };
 }
 
@@ -240,9 +245,14 @@ export async function valtozasokApi(p: ValtozasokParam): Promise<ValtozasokValas
     // A napló frissebb lehet a cache-elt jogszabálylistánál: egy új törvény sorát
     // a szűrő eldobná, a cursor pedig túllépne rajta.
     if (sorok.some((s) => !terkep.has(s.slug))) terkep = await jogszabalyTerkep("friss");
-    const { lap, kovetkezo } = lapoz(sorok.filter(szurok(p, terkep)), kurzor, darab);
-    const kifejtett = await korlatozottParhuzam(lap, 4, (n) => tetelKifejt(n, terkep.get(n.slug)!));
-    if (lap.some((n, i) => !kifejtett[i] && Date.now() - Date.parse(n.felveve) < TERJEDES_MS)) {
+    const terjedhet = (n: Nyers) => Date.now() - Date.parse(n.felveve!) < TERJEDES_MS;
+    // A frissen kért lista is lehet még a régi: a fiatal, ismeretlen sor a lapon marad.
+    const { lap, kovetkezo } = lapoz(sorok.filter(szurok(p, terkep, terjedhet)), kurzor, darab);
+    const kifejtett = await korlatozottParhuzam(lap, 4, async (n) => {
+      const t = terkep.get(n.slug);
+      return t ? tetelKifejt(n, t) : null;
+    });
+    if (lap.some((n, i) => !kifejtett[i] && terjedhet(n))) {
       throw new ApiHiba(503, "A friss változás adatai még terjednek; próbáld újra ugyanazzal a cursorral");
     }
     const tetelek = kifejtett.filter((x) => x !== null);
