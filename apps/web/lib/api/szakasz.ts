@@ -2,7 +2,7 @@
 // § nélkül a jogszabály metaadata, időállapotai és tartalomjegyzéke.
 
 import { paragrafusKivag, szakaszKeres, szakaszokraBont } from "@gitjog/szoveg";
-import { getAllapotokSlug, getSzoveg, getSzovegAt, type Allapot } from "@/lib/adat";
+import { getAllapotokSlug, getSzovegAt, type Allapot } from "@/lib/adat";
 import { ervenyesDatum } from "./datum";
 import {
   ApiHiba,
@@ -60,13 +60,13 @@ export function idoallapotValaszt(allapotok: Allapot[], datum?: string): Allapot
   return talalt;
 }
 
-export async function szovegIdoallapotban(
-  slug: string,
-  allapot: Allapot,
-  legutolso: boolean,
-): Promise<string> {
-  // a HEAD-et frissen (a CDN-cache fedi), múltbeli állapotot az immutábilis SHA-ról
-  const md = legutolso ? await getSzoveg(slug) : await getSzovegAt(allapot.sha, slug);
+/**
+ * Az időállapot szövege a saját commitjáról (immutábilis SHA), a legutolsóé is.
+ * Az állapotlista cache-ből jön, a HEAD frissebb lehet nála: HEAD-szöveg mellé
+ * nem írható a listából vett `datum` és `sha` (#134).
+ */
+async function szovegIdoallapotban(slug: string, allapot: Allapot): Promise<string> {
+  const md = await getSzovegAt(allapot.sha, slug);
   if (md === null) throw new ApiHiba(404, `Nincs szöveg: ${slug} @ ${allapot.datum}`);
   return md;
 }
@@ -75,8 +75,7 @@ export async function szakaszApi(p: SzakaszParam): Promise<SzakaszValasz | Jogsz
   const tetel = await jogszabalyVagy404(p.slug);
   const allapotok = await getAllapotokSlug(p.slug);
   const allapot = idoallapotValaszt(allapotok, p.datum);
-  const legutolso = allapot === allapotok.at(-1);
-  const md = await szovegIdoallapotban(p.slug, allapot, legutolso);
+  const md = await szovegIdoallapotban(p.slug, allapot);
   const szakaszok = szakaszokraBont(md);
   const meta = jogszabalyMeta(tetel);
 

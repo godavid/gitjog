@@ -252,8 +252,9 @@ export async function getAllapotokSlug(slug: string, mod: Mod = "napi"): Promise
  * adat-cache a fölötti választ nem tárolja el — a korábbi, még beférő bejegyzés
  * viszont stale-ként visszajönne, és a jogszabály hetekig a régi szöveget
  * mutatná. A jogszabály-oldal `force-static` (ISR), a `szoveg.md` route `force-static`,
- * a § oldal kis `unstable_cache`-eredményt tart; a REST és az MCP `szakasz` és
- * `kereses` hívásai viszont kérésenként letöltik (REST-en a CDN `s-maxage` fedi).
+ * a § oldal kis `unstable_cache`-eredményt tart; a REST és az MCP `kereses` hívása
+ * viszont kérésenként letölti (REST-en a CDN `s-maxage` fedi). Dátum vagy `sha` mellé
+ * ne ezt add: a HEAD frissebb lehet a cache-elt állapotlistánál (`getSzovegAt`).
  */
 export async function getSzoveg(slug: string): Promise<string | null> {
   return rawFetch(`main/jogszabalyok/${slug}/szoveg.md`, "friss");
