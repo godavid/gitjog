@@ -1,4 +1,4 @@
-// Kapu (AGENTS.md Ne tedd #8): a DiffNezet és amit importál, nem "use client" modul.
+// Kapu (AGENTS.md Ne tedd #8): a DiffNezet és amit (közvetve is) importál, nem "use client" modul.
 // A forrást a TypeScript elemzője olvassa, ezért a kommentek és a tördelés nem
 // vezetik félre. A web forrását csak olvassa, nem importálja.
 import { existsSync, realpathSync, statSync } from "node:fs";
@@ -45,7 +45,7 @@ function importok(sf: SourceFile): string[] {
   return ki;
 }
 
-/** A DiffNezet és saját (`@/` vagy relatív) importjai közül a kliensmodulok. */
+/** A DiffNezet és saját (`@/` vagy relatív) importjai közül, tranzitívan, a kliensmodulok. */
 function kliensModulok(web: string): string[] {
   const nezet = join(web, NEZET);
   if (!existsSync(nezet)) throw new Error(`${NEZET} nem található: ha átköltözött, frissítsd ezt a kaput.`);
@@ -56,17 +56,23 @@ function kliensModulok(web: string): string[] {
       if (!sf) throw new Error(`Nem elemezhető: ${fajl}`);
       return sf;
     };
-    const fajlok = [nezet];
-    for (const hivatkozas of importok(olvas(nezet))) {
-      if (!hivatkozas.startsWith("@/") && !hivatkozas.startsWith(".")) continue;
-      const ut = hivatkozas.startsWith("@/") ? join(web, hivatkozas.slice(2)) : resolve(dirname(nezet), hivatkozas);
-      const talalt = [ut, `${ut}.ts`, `${ut}.tsx`, join(ut, "index.ts"), join(ut, "index.tsx")].find(
-        (j) => existsSync(j) && statSync(j).isFile(),
-      );
-      if (!talalt) throw new Error(`A DiffNezet importja nem oldható fel: ${hivatkozas}`);
-      if (/\.tsx?$/.test(talalt)) fajlok.push(talalt);
+    // A halmaz bejárás közben bővül; ami már benne van, azt a körkörös import sem veszi fel újra.
+    const fajlok = new Set([nezet]);
+    const kliensek: string[] = [];
+    for (const fajl of fajlok) {
+      const sf = olvas(fajl);
+      if (kliensModul(sf)) kliensek.push(relative(web, fajl));
+      for (const hivatkozas of importok(sf)) {
+        if (!hivatkozas.startsWith("@/") && !hivatkozas.startsWith(".")) continue;
+        const ut = hivatkozas.startsWith("@/") ? join(web, hivatkozas.slice(2)) : resolve(dirname(fajl), hivatkozas);
+        const talalt = [ut, `${ut}.ts`, `${ut}.tsx`, join(ut, "index.ts"), join(ut, "index.tsx")].find(
+          (j) => existsSync(j) && statSync(j).isFile(),
+        );
+        if (!talalt) throw new Error(`${relative(web, fajl)} importja nem oldható fel: ${hivatkozas}`);
+        if (/\.tsx?$/.test(talalt)) fajlok.add(talalt);
+      }
     }
-    return fajlok.filter((f) => kliensModul(olvas(f))).map((f) => relative(web, f));
+    return kliensek;
   } finally {
     api.close();
   }
@@ -102,6 +108,33 @@ describe("DiffNezet szerver-komponens kapu", { timeout: 60_000 }, () => {
       ["components/Gomb.tsx"],
     ],
     ["dinamikus import", { ...GOMB, [NEZET]: 'export const g = () => import("@/components/Gomb");\n' }, ["components/Gomb.tsx"]],
+    [
+      "köztes szervermodulon át",
+      {
+        ...GOMB,
+        [NEZET]: 'import Kod from "./KodSor";\nexport default Kod;\n',
+        "components/KodSor.tsx": 'import Gomb from "./Gomb";\nexport default Gomb;\n',
+      },
+      ["components/Gomb.tsx"],
+    ],
+    [
+      "index.ts re-exporton át",
+      {
+        ...GOMB,
+        [NEZET]: 'import { g } from "@/components/gombok";\nexport default g;\n',
+        "components/gombok/index.ts": 'export { default as g } from "../Gomb";\n',
+      },
+      ["components/Gomb.tsx"],
+    ],
+    [
+      "körkörös import",
+      {
+        [NEZET]: 'import { a } from "@/lib/a";\nexport default a;\n',
+        "lib/a.ts": 'import { b } from "./b";\nexport const a = () => b;\n',
+        "lib/b.ts": 'import { a } from "./a";\nexport const b = () => a;\n',
+      },
+      [],
+    ],
     ["törölt importot említő komment", { [NEZET]: '// korábban: import x from "./Torolt";\nexport const a = 1;\n' }, []],
     ["direktíva blokk-kommentben", { [NEZET]: '/*\n"use client"\n*/\nexport const a = 1;\n' }, []],
   ])("%s", async (_nev, fajlok, vart) => {
