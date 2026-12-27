@@ -117,6 +117,7 @@ együttes megadására hibát ad.
 | A `valtozasok` cursora veszteségmentes: `(felveve, slug, datum)` keyset, legrégebbi elöl, rés és duplikátum nélkül | `apps/web/lib/api/kurzor.ts`, `valtozasok.ts` | `apps/web/lib/api/kurzor.test.ts` |
 | Az előrejelzés (`index/frissesseg.json` `elorejelzes`) soha nem kerül a `valtozasok` naplójába vagy cursorába | `apps/web/lib/frissesseg.ts`, `lib/hatalybalepes.ts`, `lib/api/hatalybalepes.ts` | csak a kód (a `valtozasok.ts` nem olvassa a `frissesseg.json`-t) |
 | A § történetének kéréskorlátja: egy hívás legfeljebb `KORLAT.tortenetMax` (24) időállapotot és egy korábbi összevetési alapot vizsgál (üres lapnál még a legutolsó időállapotot), a forrásszöveget legfeljebb 4 párhuzamos kéréssel tölti le, a § szövegét tartalomváltozatonként egyszer vágja ki | `apps/web/lib/api/szakasz-tortenet.ts`, `apps/web/lib/szakasz-tortenet.ts` (`ablakValaszt()`, `szovegForrasok()`), `apps/web/lib/api/kozos.ts` (`KORLAT`, `darabszam()`) | `apps/web/lib/szakasz-tortenet.test.ts` (ablak, szövegforrás); a `darabszam()` vágása és a párhuzam csak a kód |
+| A `szakasz` válaszának `datum`-a, `sha`-ja és szövege egy időállapoté: a szöveg a legutolsó állapotnál is az `sha` commitjáról jön, nem a HEAD-ről (az állapotlista cache-ből jöhet, a HEAD frissebb lehet) | `apps/web/lib/api/szakasz.ts` | `apps/web/lib/api-pillanatkep.test.ts` |
 | A `szakasz-tortenet` adat-cache bejegyzése legfeljebb 512 KiB (a nagyobbat cache nélkül adja vissza); a bejegyzések lejárat és `adat-repo` címke nélküliek, ezért csak a `CACHE_VERZIO` léptetése üríti őket | `apps/web/lib/api/szakasz-tortenet.ts` (`meretOr()`, `MAX_BEJEGYZES`) | csak a kód |
 | `KIEMELT_SLUGOK` = a `JOGSZABALYOK` kiemelt slugjai | `packages/pipeline/src/torvenylista-generalas.ts`, `config.ts` | `packages/pipeline/test/kiemelt-slugok.test.ts` |
 | A design-tokenek hex-másolatai (megosztókártya, favicon) a `globals.css` OKLCH-tokenjeivel egyeznek | `apps/web/app/globals.css`, `opengraph-image.tsx`, `icon.svg` | `apps/web/lib/szinek.test.ts` |
@@ -135,7 +136,10 @@ együttes megadására hibát ad.
 Kivételek: a `node --test` alatt futó `apps/web/lib/**/*.test.ts` `.ts`-kiterjesztéssel
 importál, és csak olyan modult tesztelhet, amely relatív importot nem használ (csomag-importot, pl. `postgres`, igen: a `kereso.ts` így tesztelhető). A `@gitjog/szoveg`-ből
 viszont csak `import type` mehet, mert a csomag forrása kiterjesztés nélkül importál: ezért
-típus-importos a `hivatkozas-feloldas.ts` és a `szakasz-tortenet.ts`. A `packages/szoveg/test` importálhatja
+típus-importos a `hivatkozas-feloldas.ts` és a `szakasz-tortenet.ts`. Ha a tesztnek a valódi
+API-függvény kell (`@/` aliassal és relatív importokkal), a teszt elsőként a
+`lib/teszt-feloldas.ts`-t importálja, a modult pedig `await import()`-tal tölti be; a betöltött
+forrásban ilyenkor csak törölhető TS-szintaxis lehet (paraméter-property és `enum` nem). A `packages/szoveg/test` importálhatja
 az `apps/web/lib/md.ts`-t (`md.js`-ként; horgony-egyezés és XSS-teszt), mást az `apps/web`
 alól nem (`kapuk.yml`). Emiatt az `md.ts` maga csak a `@gitjog/szoveg`-ből importálhat, `@/`
 aliast nem: a `HivatkozasCel` ezért két példányban él (`md.ts`, `hivatkozas-feloldas.ts`),

@@ -5,13 +5,15 @@
 import { getJogszabalyok, nyersUrl, type JogszabalyTetel } from "@/lib/adat";
 import { OLDAL_URL } from "@/lib/sitemap";
 
+// Nincs paraméter-property: a `node --test` csak a törölhető TS-szintaxist futtatja.
 export class ApiHiba extends Error {
-  constructor(
-    public readonly status: number,
-    message: string,
-    public readonly mezo?: string,
-  ) {
+  readonly status: number;
+  readonly mezo?: string;
+
+  constructor(status: number, message: string, mezo?: string) {
     super(message);
+    this.status = status;
+    this.mezo = mezo;
   }
 }
 
