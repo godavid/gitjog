@@ -152,7 +152,8 @@ function elemFeldolgozas($: cheerio.CheerioAPI, el: Element): Elem {
 }
 
 function tartalomElemek($: cheerio.CheerioAPI, documentId: string): Element[] {
-  return $(`[id^="sc${documentId}-"]`).toArray();
+  // az aláírásblokk csak a kihirdetési (v0) szövegben van, a későbbiben nincs: kimarad
+  return $(`[id^="sc${documentId}-"]`).not(".alairas").toArray();
 }
 
 export function parsolSnapshot(s: TeljesSnapshot, documentId: string): ParsoltSnapshot {
