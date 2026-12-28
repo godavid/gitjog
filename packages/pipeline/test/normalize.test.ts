@@ -47,6 +47,20 @@ describe("mini fixture (hálózat és cache nélkül)", () => {
     expect(markdownGeneralas(p)).toContain("- 1. Első\n- 9. Idézett");
   });
 
+  it("az aláírásblokkot kihagyja az alap- és a blokk-HTML-ből is", () => {
+    const alairas = (seq: number, nev: string) =>
+      `<div id="sc2099-1-00-00-${seq}" class="alairas pslice"><div class="TABLE"><table><tbody>
+        <tr><td><p><i>${nev}</i> s. k.,<br>köztársasági elnök</p></td></tr></tbody></table></div></div>`;
+    const alapHtml = `
+      <h1 id="sc2099-1-00-00-1" class="jogszabalyMainTitle">2099. évi I. törvény</h1>
+      <div id="sc2099-1-00-00-2" class="bekezdes"><p>Első.</p></div>${alairas(3, "Alap Aláíró")}`;
+    const blokkHtml = `${alairas(4, "Blokk Aláíró")}
+      <div id="sc2099-1-00-00-5" class="mellekletCimke"><p>1. melléklet</p></div>`;
+    const p = parsolSnapshot({ alapHtml, blokkHtml }, "2099-1-00-00");
+    expect(p.ismeretlenOsztalyok).toEqual([]);
+    expect(markdownGeneralas(p)).toBe("# 2099. évi I. törvény\n\nElső.\n\n### 1. melléklet\n");
+  });
+
   it("determinisztikus: kétszeri futás byte-azonos", async () => {
     const alapHtml = await readFile(join(FIXTURES, "mini-alap.html"), "utf8");
     const blokkHtml = await readFile(join(FIXTURES, "mini-blokk.html"), "utf8");
