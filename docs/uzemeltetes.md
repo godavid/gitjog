@@ -555,8 +555,8 @@ HELYETT csak a fájl saját szabályaival fut — a titokkeresés csendben kikap
 mindig: `[extend]` / `useDefault = true`, alatta `[[allowlists]]` a konkrét commit
 (`commits = [...]`) vagy útvonal (`paths = [...]`), soha nem egész szabály; zizmor → sor
 végi `# zizmor: ignore[<audit>]` indoklással; `pnpm audit` → előbb
-`overrides` a `pnpm-workspace.yaml`-ban a javított verzióra, csak ha nincs
-javítás, akkor `audit.ignore` a `pnpm-workspace.yaml`-ban (pnpm 12; a régi
+`overrides` a `pnpm-workspace.yaml`-ban a javított verzióra, csak ha nincs a
+függőségi fával kompatibilis javítás, akkor `audit.ignore` a `pnpm-workspace.yaml`-ban (pnpm 12; a régi
 `auditConfig.ignoreGhsas` elavult) a GHSA-azonosítóval, indokkal és
 újraellenőrzési dátummal. Gate-változás: a tulajdonos döntése kell hozzá.
 
